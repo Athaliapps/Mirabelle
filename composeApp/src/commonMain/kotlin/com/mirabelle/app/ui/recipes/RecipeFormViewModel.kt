@@ -1,0 +1,396 @@
+package com.mirabelle.app.ui.recipes
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mirabelle.app.i18n.UiText
+import com.mirabelle.app.images.EditableImage
+import com.mirabelle.app.images.PickedImage
+import com.mirabelle.shared.dto.RecipeIngredientDto
+import com.mirabelle.shared.dto.RecipeMutationDto
+import com.mirabelle.shared.dto.RecipeStepMutationDto
+import com.mirabelle.shared.repository.RecipeInUseException
+import com.mirabelle.shared.usecase.CreateRecipeUseCase
+import com.mirabelle.shared.usecase.DeleteRecipeUseCase
+import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
+import com.mirabelle.shared.usecase.GetRecipeDetailUseCase
+import com.mirabelle.shared.usecase.ImportRecipeUseCase
+import com.mirabelle.shared.usecase.UpdateRecipeUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.recipe_error_delete
+import mirabelle.composeapp.generated.resources.recipe_error_import
+import mirabelle.composeapp.generated.resources.recipe_error_load_one
+import mirabelle.composeapp.generated.resources.recipe_error_save
+import mirabelle.composeapp.generated.resources.recipe_error_wine_pairing
+import mirabelle.composeapp.generated.resources.recipe_in_use_body
+import mirabelle.composeapp.generated.resources.validation_add_ingredient
+import mirabelle.composeapp.generated.resources.validation_add_step
+import mirabelle.composeapp.generated.resources.validation_enter_minutes
+import mirabelle.composeapp.generated.resources.validation_enter_servings
+import mirabelle.composeapp.generated.resources.validation_name_required
+
+data class RecipeFormState(
+    val name: String = "",
+    val time: String = "",
+    val servings: String = "",
+    val rating: Int? = null,
+    val image: EditableImage? = null,
+    val winePairingNotes: String = "",
+    val isFillingWinePairingNotes: Boolean = false,
+    val importUrl: String = "",
+    val isImporting: Boolean = false,
+    val ingredients: List<EditableIngredient> = listOf(EditableIngredient()),
+    val steps: List<EditableStep> = listOf(EditableStep()),
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val saved: Boolean = false,
+    val deleted: Boolean = false,
+    val validationErrors: Map<String, UiText> = emptyMap(),
+    val error: UiText? = null,
+)
+
+data class EditableIngredient(
+    val ingredientId: String? = null,
+    val qty: String = "",
+    val unit: String = "",
+    val name: String = "",
+)
+
+data class EditableStep(val text: String = "", val images: List<EditableImage> = emptyList())
+
+class RecipeFormViewModel(
+    private val recipeId: String?,
+    private val getRecipeDetail: GetRecipeDetailUseCase,
+    private val createRecipe: CreateRecipeUseCase,
+    private val importRecipe: ImportRecipeUseCase,
+    private val updateRecipe: UpdateRecipeUseCase,
+    private val deleteRecipe: DeleteRecipeUseCase,
+    private val enrichWinePairingNotes: EnrichRecipeWinePairingNotesUseCase,
+) : ViewModel() {
+    private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
+    val state: StateFlow<RecipeFormState> = _state.asStateFlow()
+
+    fun reload() {
+        load()
+    }
+
+    fun markSavedHandled() {
+        _state.update { it.copy(saved = false) }
+    }
+
+    fun markDeletedHandled() {
+        _state.update { it.copy(deleted = false) }
+    }
+
+    fun delete() {
+        val id = recipeId ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(isSaving = true, error = null) }
+            try {
+                deleteRecipe(id)
+                _state.update { it.copy(isSaving = false, deleted = true) }
+            } catch (e: RecipeInUseException) {
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        error =
+                            UiText(Res.string.recipe_in_use_body, e.dinnerNames.joinToString(", ")),
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        error = UiText(Res.string.recipe_error_delete, e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateName(value: String) = _state.update { it.copy(name = value) }
+
+    fun updateTime(value: String) = _state.update { it.copy(time = value.filter(Char::isDigit)) }
+
+    fun updateServings(value: String) =
+        _state.update { it.copy(servings = value.filter(Char::isDigit)) }
+
+    fun updateRating(value: Int?) = _state.update { it.copy(rating = value) }
+
+    fun updateImage(image: PickedImage) =
+        _state.update { it.copy(image = EditableImage(picked = image)) }
+
+    fun removeImage() = _state.update { it.copy(image = null) }
+
+    fun updateWinePairingNotes(value: String) = _state.update { it.copy(winePairingNotes = value) }
+
+    fun fillWinePairingNotesWithAi(languageCode: String) {
+        val id = recipeId ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(isFillingWinePairingNotes = true, error = null) }
+            try {
+                val notes = enrichWinePairingNotes(id, languageCode)
+                _state.update {
+                    it.copy(isFillingWinePairingNotes = false, winePairingNotes = notes)
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isFillingWinePairingNotes = false,
+                        error = UiText(Res.string.recipe_error_wine_pairing, e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateImportUrl(value: String) = _state.update { it.copy(importUrl = value) }
+
+    fun importFromUrl() {
+        val url = _state.value.importUrl.trim()
+        if (url.isBlank()) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(isImporting = true, error = null, validationErrors = emptyMap())
+            }
+            try {
+                val recipe = importRecipe(url)
+                _state.update {
+                    it.copy(
+                        name = recipe.name,
+                        time = recipe.time.toString(),
+                        servings = recipe.servings.toString(),
+                        rating = recipe.rating,
+                        ingredients =
+                            recipe.ingredients
+                                .map { ingredient ->
+                                    EditableIngredient(
+                                        ingredientId = ingredient.ingredientId,
+                                        qty =
+                                            ingredient.qty
+                                                .takeIf { qty -> qty > 0.0 }
+                                                ?.toString()
+                                                ?.trimEnd('0')
+                                                ?.trimEnd('.')
+                                                .orEmpty(),
+                                        unit = ingredient.unit,
+                                        name = ingredient.name,
+                                    )
+                                }
+                                .ifEmpty { listOf(EditableIngredient()) },
+                        steps =
+                            recipe.steps
+                                .map { step -> EditableStep(text = step.text) }
+                                .ifEmpty { listOf(EditableStep()) },
+                        isImporting = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isImporting = false,
+                        error = UiText(Res.string.recipe_error_import, e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateIngredient(index: Int, ingredient: EditableIngredient) {
+        _state.update {
+            it.copy(
+                ingredients =
+                    it.ingredients.mapIndexed { i, current ->
+                        if (i == index) ingredient else current
+                    }
+            )
+        }
+    }
+
+    fun addIngredient() =
+        _state.update { it.copy(ingredients = it.ingredients + EditableIngredient()) }
+
+    fun removeIngredient(index: Int) {
+        _state.update {
+            val updated = it.ingredients.filterIndexed { i, _ -> i != index }
+            it.copy(ingredients = updated.ifEmpty { listOf(EditableIngredient()) })
+        }
+    }
+
+    fun updateStep(index: Int, value: String) {
+        _state.update {
+            it.copy(
+                steps =
+                    it.steps.mapIndexed { i, current ->
+                        if (i == index) current.copy(text = value) else current
+                    }
+            )
+        }
+    }
+
+    fun addStep() = _state.update { it.copy(steps = it.steps + EditableStep()) }
+
+    fun removeStep(index: Int) {
+        _state.update {
+            val updated = it.steps.filterIndexed { i, _ -> i != index }
+            it.copy(steps = updated.ifEmpty { listOf(EditableStep()) })
+        }
+    }
+
+    fun addStepImage(index: Int, image: PickedImage) {
+        _state.update {
+            it.copy(
+                steps =
+                    it.steps.mapIndexed { i, step ->
+                        if (i == index)
+                            step.copy(images = step.images + EditableImage(picked = image))
+                        else step
+                    }
+            )
+        }
+    }
+
+    fun removeStepImage(stepIndex: Int, imageIndex: Int) {
+        _state.update {
+            it.copy(
+                steps =
+                    it.steps.mapIndexed { i, step ->
+                        if (i == stepIndex) {
+                            step.copy(
+                                images = step.images.filterIndexed { idx, _ -> idx != imageIndex }
+                            )
+                        } else {
+                            step
+                        }
+                    }
+            )
+        }
+    }
+
+    fun save() {
+        val current = _state.value
+        val errors = validate(current)
+        if (errors.isNotEmpty()) {
+            _state.update { it.copy(validationErrors = errors) }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update { it.copy(isSaving = true, error = null, validationErrors = emptyMap()) }
+            try {
+                val dto =
+                    RecipeMutationDto(
+                        id = recipeId.orEmpty(),
+                        name = current.name.trim(),
+                        time = current.time.toIntOrNull() ?: 0,
+                        servings = current.servings.toInt(),
+                        rating = current.rating,
+                        image = current.image?.ref(),
+                        winePairingNotes = current.winePairingNotes,
+                        ingredients =
+                            current.ingredients
+                                .filter { it.name.isNotBlank() }
+                                .map {
+                                    RecipeIngredientDto(
+                                        ingredientId = it.ingredientId,
+                                        qty = it.qty.toDoubleOrNull() ?: 0.0,
+                                        unit = it.unit.trim(),
+                                        name = it.name.trim(),
+                                    )
+                                },
+                        steps =
+                            current.steps
+                                .filter { it.text.isNotBlank() }
+                                .map { step ->
+                                    RecipeStepMutationDto(
+                                        text = step.text.trim(),
+                                        images = step.images.mapNotNull { it.ref() },
+                                    )
+                                },
+                    )
+                val uploads =
+                    listOfNotNull(current.image?.upload()) +
+                        current.steps.flatMap { step -> step.images.mapNotNull { it.upload() } }
+                if (recipeId == null) createRecipe(dto, uploads)
+                else updateRecipe(recipeId, dto, uploads)
+                _state.update { it.copy(isSaving = false, saved = true) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        error = UiText(Res.string.recipe_error_save, e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun load() {
+        viewModelScope.launch {
+            if (recipeId == null) {
+                _state.value = RecipeFormState()
+                return@launch
+            }
+            _state.update { it.copy(isLoading = true, saved = false, error = null) }
+            try {
+                val recipe = getRecipeDetail(recipeId)
+                _state.update {
+                    it.copy(
+                        name = recipe.name,
+                        time = recipe.time.toString(),
+                        servings = recipe.servings.toString(),
+                        image = recipe.image?.let { image -> EditableImage(existing = image) },
+                        winePairingNotes = recipe.winePairingNotes,
+                        ingredients =
+                            recipe.ingredients.map { ingredient ->
+                                EditableIngredient(
+                                    ingredientId = ingredient.ingredientId,
+                                    qty = ingredient.qty.toString().trimEnd('0').trimEnd('.'),
+                                    unit = ingredient.unit,
+                                    name = ingredient.name,
+                                )
+                            },
+                        steps =
+                            recipe.steps
+                                .map { step ->
+                                    EditableStep(
+                                        text = step.text,
+                                        images =
+                                            step.images.map { image ->
+                                                EditableImage(existing = image)
+                                            },
+                                    )
+                                }
+                                .ifEmpty { listOf(EditableStep()) },
+                        isLoading = false,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = UiText(Res.string.recipe_error_load_one, e.message),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun validate(state: RecipeFormState): Map<String, UiText> {
+        val errors = mutableMapOf<String, UiText>()
+        if (state.name.isBlank()) errors["name"] = UiText(Res.string.validation_name_required)
+        if (state.time.toIntOrNull() == null)
+            errors["time"] = UiText(Res.string.validation_enter_minutes)
+        if ((state.servings.toIntOrNull() ?: 0) <= 0)
+            errors["servings"] = UiText(Res.string.validation_enter_servings)
+        if (state.ingredients.none { it.name.isNotBlank() })
+            errors["ingredients"] = UiText(Res.string.validation_add_ingredient)
+        if (state.steps.none { it.text.isNotBlank() })
+            errors["steps"] = UiText(Res.string.validation_add_step)
+        return errors
+    }
+}

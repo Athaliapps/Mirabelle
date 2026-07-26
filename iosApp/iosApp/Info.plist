@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDisplayName</key>
+	<string>Mirabelle</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mirabelle uses the camera to add photos to recipes, wines, drinks, and cocktails.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Mirabelle uses your photo library to attach existing photos to recipes, wines, drinks, and cocktails.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

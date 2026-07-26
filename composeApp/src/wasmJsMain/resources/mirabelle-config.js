@@ -1,0 +1,1 @@
+globalThis.MIRABELLE_API_BASE_URL = globalThis.MIRABELLE_API_BASE_URL || "";

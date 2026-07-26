@@ -1,0 +1,162 @@
+# Release Checklist
+
+Mirabelle releases use one version string across server, Docker, Android, iOS, and web artifacts.
+The default source is `mirabelle.version` in `gradle.properties`.
+
+## Versioning
+
+Keep `mirabelle.version` as manually maintained `major.minor`, for example `0.1`. CI appends its
+run number in the checked-out workspace before publishing, producing `major.minor.build` versions
+such as `0.1.123`.
+
+Release version inputs:
+
+- `gradle.properties`: `mirabelle.version` as `major.minor`
+- CI build number: appended to `mirabelle.version` during publishing
+- Android version code: `mirabelle.android.versionCode` or `MIRABELLE_ANDROID_VERSION_CODE`
+- Docker image reference for consumers: `MIRABELLE_DOCKER_IMAGE`
+
+Before cutting a release:
+
+1. Set `mirabelle.version` to the target `major.minor`.
+2. Increment `mirabelle.android.versionCode`.
+3. Let CI publish `major.minor.build` from that base and the workflow run number.
+4. Deploy the published image tag.
+5. Confirm `/health` reports the same version.
+6. Confirm deployment env values are real values, not `replace-with-*` examples; enabled auth modes
+   reject template placeholders at startup.
+
+## Android Release
+
+Android release builds use `mirabelle.version` for `versionName` and
+`mirabelle.android.versionCode` for `versionCode`. CI should update `mirabelle.version` in its
+workspace before building release artifacts when a full `major.minor.build` version is needed.
+
+Release signing is intentionally external to the repo. Configure all four values through environment
+variables or private Gradle properties:
+
+- `MIRABELLE_ANDROID_KEYSTORE` or `mirabelle.android.signing.storeFile`
+- `MIRABELLE_ANDROID_KEYSTORE_PASSWORD` or `mirabelle.android.signing.storePassword`
+- `MIRABELLE_ANDROID_KEY_ALIAS` or `mirabelle.android.signing.keyAlias`
+- `MIRABELLE_ANDROID_KEY_PASSWORD` or `mirabelle.android.signing.keyPassword`
+
+Keystores (`*.jks`, `*.keystore`) are ignored by git. If any signing value is set, all four are
+required.
+
+Android release defaults:
+
+- release manifest sets `android:usesCleartextTraffic="false"`;
+- debug manifest may use cleartext for local development;
+- backup is disabled in the main manifest;
+- minification/resource shrinking are currently disabled for release until a dedicated shrinker pass
+  verifies Compose Multiplatform, Koin, serialization, and image flows.
+
+Release commands:
+
+```shell
+./gradlew :androidApp:assembleRelease --no-daemon
+```
+
+Before shipping Android:
+
+- confirm app label is `Mirabelle`;
+- replace or approve launcher icon assets;
+- test HTTPS server login and media loading;
+- confirm no release build depends on localhost or cleartext networking.
+
+## iOS Release
+
+Current iOS shell settings live in `iosApp/Configuration/Config.xcconfig`:
+
+- product name: `Mirabelle`;
+- bundle ID placeholder: `com.mirabelle.app`;
+- version: `MARKETING_VERSION`;
+- build number: `CURRENT_PROJECT_VERSION`;
+- signing team: `TEAM_ID`.
+
+Before archiving:
+
+1. Set a real App Store compatible bundle ID.
+2. Set `TEAM_ID` or configure signing in Xcode.
+3. Confirm `CFBundleDisplayName` is `Mirabelle`.
+4. Confirm privacy strings match behavior:
+   - camera: bottle/recipe/drink/cocktail photos,
+   - photo library: attaching existing photos.
+5. Keep `NSAllowsLocalNetworking` only for development/local server support.
+6. Confirm no custom URL scheme is required by the current native OIDC flow.
+
+Archive command:
+
+```shell
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release archive
+```
+
+Use Xcode Organizer for signing, export, and distribution until a CI export options plist is added.
+
+## Docker, Web, And Server
+
+The Docker image builds:
+
+- `:server:shadowJar`,
+- `:composeApp:wasmJsBrowserDistribution`,
+- a runtime image serving `/app/static` and `/app/data`.
+
+Build:
+
+```shell
+docker build --tag mirabelle .
+```
+
+Run with Compose:
+
+```shell
+docker compose --env-file .env up --build -d
+```
+
+Release checks:
+
+- `docker compose --env-file .env config` renders the intended tag and env;
+- `/health` reports the release version;
+- `/ready` reports non-sensitive database, image root, auth, and AI status;
+- bundled Wasm app loads from the same origin as the API;
+- `/media/images/...` remains behind server auth;
+- reverse proxy serves HTTPS and forwards the same public origin.
+
+## Backup And Upgrade Gate
+
+Before replacing a production image:
+
+1. Export a Mirabelle archive.
+2. Confirm the archive is stored off-host.
+3. Take or keep an infrastructure backup of the Docker volume.
+4. Deploy the new image.
+5. Confirm `/health` and `/ready`.
+6. Run a restore smoke test on a separate empty server when the release changes archive, schema, or
+   image behavior.
+
+The full data lifecycle runbook is in `docs/data-lifecycle.md`.
+
+## Dependency Risk Register
+
+Track these before production release:
+
+- Compose Multiplatform, Material3, adaptive navigation, and lifecycle versions currently include
+  snapshot or beta coordinates. A stable-version pass should replace them when compatible releases
+  are available; until then, keep the JetBrains Compose development repository only because those
+  pre-release artifacts require it.
+- During the open-source release cleanup, standard-repository stable coordinates for this stack were
+  not yet resolvable for the Compose Material3/adaptive artifacts used by the app.
+- The Wasm build emits a Skiko version mismatch warning through Coil's Wasm dependency path.
+- Android Gradle Plugin and Kotlin versions are centralized in `gradle/libs.versions.toml`; do not
+  hardcode dependency versions in build scripts.
+
+Release cadence:
+
+1. Run the production verification workflow locally.
+2. Review `gradle/libs.versions.toml` for snapshot/beta dependencies.
+3. Run `./gradlew versionCatalogUpdate` on a separate branch when intentionally reviewing updates.
+4. Re-run Android, Wasm, server tests, Docker build, and a browser smoke test after dependency
+   changes.
+
+The known Skiko warning must either be resolved or explicitly accepted in release notes before the
+first public web release.

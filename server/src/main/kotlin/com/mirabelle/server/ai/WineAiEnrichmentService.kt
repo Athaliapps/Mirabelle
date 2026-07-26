@@ -1,0 +1,968 @@
+package com.mirabelle.server.ai
+
+import com.mirabelle.server.config.ServerConfig
+import com.mirabelle.server.images.UploadedImagePart
+import com.mirabelle.server.observability.LogRedaction
+import com.mirabelle.shared.dto.RecipeDto
+import com.mirabelle.shared.dto.RecipeWinePairingNotesDto
+import com.mirabelle.shared.dto.WineEnrichmentOrganolepticDto
+import com.mirabelle.shared.dto.WineEnrichmentRequestDto
+import com.mirabelle.shared.dto.WineEnrichmentResponseDto
+import com.mirabelle.shared.dto.WinePhotoRecognitionCandidateDto
+import com.mirabelle.shared.dto.WinePhotoRecognitionResponseDto
+import io.ktor.client.HttpClient
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import java.util.Base64
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.slf4j.LoggerFactory
+
+class WineAiEnrichmentService(
+    private val httpClient: HttpClient,
+    private val endpoint: String = normalizeChatCompletionsEndpoint(configuredAiEndpoint()),
+    private val apiKey: String? = configuredAiApiKey(endpoint),
+    private val model: String = configuredAiModel(),
+    private val visionModel: String = configuredAiVisionModel(),
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+    private val logger = LoggerFactory.getLogger(WineAiEnrichmentService::class.java)
+    private val debugLogging =
+        ServerConfig.value("MIRABELLE_AI_DEBUG_LOGGING", "false").toBooleanStrictOrNull() ?: false
+
+    fun readinessCheck(): WineAiReadinessCheck =
+        if (apiKey.isNullOrBlank()) {
+            WineAiReadinessCheck(
+                status = "warning",
+                detail =
+                    "AI provider not configured; set MIRABELLE_AI_API_KEY to enable wine enrichment.",
+            )
+        } else {
+            WineAiReadinessCheck(
+                status = "ok",
+                detail =
+                    "AI provider configured; endpoint=${redactedEndpointForLogs(endpoint)} model=$model visionModel=$visionModel",
+            )
+        }
+
+    suspend fun enrich(request: WineEnrichmentRequestDto): WineEnrichmentResponseDto {
+        val content = chatCompletionContent(chatCompletionRequest(request), request)
+
+        val parsed =
+            runCatching { json.decodeFromString<WineEnrichmentResponseDto>(content) }
+                .getOrElse {
+                    throw WineEnrichmentServiceException(
+                        status = HttpStatusCode.BadGateway,
+                        message = "AI provider returned invalid enrichment JSON.",
+                    )
+                }
+                .sanitized()
+        if (debugLogging) {
+            logger.info(
+                "event=ai_wine_enrichment_parsed_debug suggestion={}",
+                json.encodeToString(WineEnrichmentResponseDto.serializer(), parsed),
+            )
+        } else {
+            logger.info(
+                "event=ai_wine_enrichment_parsed confidence={} warnings={}",
+                parsed.confidence ?: 0.0,
+                parsed.warnings.size,
+            )
+        }
+
+        if (!parsed.hasUsefulSuggestion()) {
+            throw WineEnrichmentServiceException(
+                status = HttpStatusCode.BadGateway,
+                message = "AI provider returned no useful wine suggestions.",
+            )
+        }
+
+        return parsed
+    }
+
+    suspend fun recognizePhoto(
+        upload: UploadedImagePart,
+        language: String,
+    ): WinePhotoRecognitionResponseDto {
+        val content =
+            chatCompletionContent(
+                photoRecognitionRequest(upload = upload, language = language),
+                mapOf(
+                    "fileName" to upload.fileName,
+                    "contentType" to upload.contentType,
+                    "byteCount" to upload.bytes.size,
+                    "language" to language,
+                ),
+            )
+
+        val parsed =
+            sanitizeWinePhotoRecognitionResponse(
+                runCatching { json.decodeFromString<WinePhotoRecognitionResponseDto>(content) }
+                    .getOrElse {
+                        throw WineEnrichmentServiceException(
+                            status = HttpStatusCode.BadGateway,
+                            message = "AI provider returned invalid wine photo recognition JSON.",
+                        )
+                    }
+            )
+        if (debugLogging) {
+            logger.info(
+                "event=ai_wine_photo_recognition_parsed_debug response={}",
+                json.encodeToString(WinePhotoRecognitionResponseDto.serializer(), parsed),
+            )
+        } else {
+            logger.info(
+                "event=ai_wine_photo_recognition_parsed candidates={} warnings={} hasExtracted={}",
+                parsed.candidates.size,
+                parsed.warnings.size,
+                parsed.extracted != null,
+            )
+        }
+
+        if (!parsed.hasUsefulPhotoRecognition()) {
+            throw WineEnrichmentServiceException(
+                status = HttpStatusCode.BadGateway,
+                message = "AI provider returned no useful wine photo recognition.",
+            )
+        }
+
+        return parsed
+    }
+
+    suspend fun suggestRecipeWinePairingNotes(
+        recipe: RecipeDto,
+        language: String,
+    ): RecipeWinePairingNotesDto {
+        val content =
+            chatCompletionContent(
+                recipePairingRequest(recipe = recipe, language = language),
+                recipe,
+            )
+        val parsed =
+            runCatching { json.decodeFromString<RecipeWinePairingNotesDto>(content) }
+                .getOrElse {
+                    throw WineEnrichmentServiceException(
+                        status = HttpStatusCode.BadGateway,
+                        message = "AI provider returned invalid recipe wine pairing JSON.",
+                    )
+                }
+        if (parsed.notes.isBlank()) {
+            throw WineEnrichmentServiceException(
+                status = HttpStatusCode.BadGateway,
+                message = "AI provider returned no useful wine pairing notes.",
+            )
+        }
+        return parsed.copy(notes = parsed.notes.trim())
+    }
+
+    private suspend fun chatCompletionContent(
+        chatRequest: ChatCompletionRequest,
+        inputForLogs: Any,
+    ): String {
+        val key =
+            apiKey?.takeIf { it.isNotBlank() }
+                ?: throw WineEnrichmentServiceException(
+                    status = HttpStatusCode.ServiceUnavailable,
+                    message = "AI API key is not configured. Set MIRABELLE_AI_API_KEY.",
+                )
+
+        logger.info(
+            "event=ai_provider_request endpoint={} model={} debugLogging={}",
+            redactedEndpointForLogs(endpoint),
+            chatRequest.model,
+            debugLogging,
+        )
+        if (debugLogging) {
+            logger.info(
+                "event=ai_provider_request_debug input={}",
+                LogRedaction.redact(inputForLogs.toString()),
+            )
+            logger.info(
+                "event=ai_provider_messages_debug messages={}",
+                chatRequest.messages.joinToString(separator = "\n") {
+                    "${it.role}: ${it.content.redactedForLogs()}"
+                },
+            )
+        }
+
+        val chatRequestBody = json.encodeToString(ChatCompletionRequest.serializer(), chatRequest)
+        if (debugLogging) {
+            logger.info(
+                "event=ai_provider_request_body_debug body={}",
+                LogRedaction.redact(chatRequestBody.redactedDataUrlsForLogs()),
+            )
+        }
+
+        val response =
+            httpClient.post(endpoint) {
+                bearerAuth(key)
+                if (usesOpenRouterEndpoint(endpoint)) {
+                    header("HTTP-Referer", "https://mirabelle.local")
+                    header("X-Title", "Mirabelle")
+                }
+                contentType(ContentType.Application.Json)
+                setBody(chatRequestBody)
+            }
+        val responseText = response.bodyAsText()
+        logger.info(
+            "event=ai_provider_response status={} bodyBytes={}",
+            response.status.value,
+            responseText.length,
+        )
+        if (debugLogging) {
+            logger.info(
+                "event=ai_provider_response_debug body={}",
+                LogRedaction.redact(responseText),
+            )
+        }
+
+        if (response.status.value !in 200..299) {
+            throw WineEnrichmentServiceException(
+                status =
+                    if (response.status == HttpStatusCode.TooManyRequests) response.status
+                    else HttpStatusCode.BadGateway,
+                message = aiProviderErrorMessage(response.status, responseText),
+            )
+        }
+
+        val body = json.decodeFromString<ChatCompletionResponse>(responseText)
+        val content =
+            body.choices.firstOrNull()?.message?.content?.takeIf { it.isNotBlank() }
+                ?: throw WineEnrichmentServiceException(
+                    status = HttpStatusCode.BadGateway,
+                    message = "AI provider returned no enrichment content.",
+                )
+        return content
+    }
+
+    private fun chatCompletionRequest(request: WineEnrichmentRequestDto) =
+        ChatCompletionRequest(
+            model = model,
+            messages =
+                listOf(
+                    textMessage(
+                        role = "system",
+                        content =
+                            "You enrich wine cellar records for Mirabelle. Return only the JSON " +
+                                "schema fields. Preserve existing non-empty values unless they " +
+                                "look generic, incomplete, or wrong. Fill missing wine properties " +
+                                "from reliable bottle knowledge when you have it; otherwise infer " +
+                                "a plausible style from the producer, region, country, type, and " +
+                                "wine name. Do not leave nose, palate, pairings, notes, or " +
+                                "organoleptic scores empty when the style can be inferred. Use " +
+                                "wine type values red, white, rose, or sparkling. Organoleptic " +
+                                "scores must be integers 0 to 5. Use warnings to say when values " +
+                                "are style-based estimates instead of confirmed bottle facts. " +
+                                responseLanguageInstruction(request.language) +
+                                "Return valid json with this exact shape: " +
+                                "{\"name\":null,\"producer\":null,\"region\":null," +
+                                "\"country\":null,\"type\":null,\"vintage\":null," +
+                                "\"organo\":{\"acidity\":3,\"tannin\":2,\"body\":3," +
+                                "\"fruit\":3,\"finish\":3},\"nose\":\"red fruit, spice\"," +
+                                "\"palate\":\"medium-bodied and fruit-forward\"," +
+                                "\"pairings\":\"grilled meats, roasted vegetables\"," +
+                                "\"notes\":\"style-based estimate\",\"confidence\":0.45," +
+                                "\"warnings\":[\"Estimated from wine style\"]}",
+                    ),
+                    textMessage(
+                        role = "user",
+                        content =
+                            "Current wine form values. Fill only supported Mirabelle fields and " +
+                                "return json only:\n" +
+                                json.encodeToString(WineEnrichmentRequestDto.serializer(), request),
+                    ),
+                ),
+            temperature = if (usesOpenAiEndpoint(endpoint)) null else 0.0,
+            maxTokens = if (usesOpenAiEndpoint(endpoint)) null else wineEnrichmentTokenLimit,
+            maxCompletionTokens =
+                if (usesOpenAiEndpoint(endpoint)) wineEnrichmentOpenAiCompletionTokenLimit
+                else null,
+            responseFormat =
+                if (usesDeepSeekEndpoint(endpoint)) wineJsonObjectResponseFormat()
+                else wineJsonSchemaResponseFormat(),
+        )
+
+    private fun recipePairingRequest(recipe: RecipeDto, language: String) =
+        ChatCompletionRequest(
+            model = model,
+            messages =
+                listOf(
+                    textMessage(
+                        role = "system",
+                        content =
+                            "You are a sommelier helping Mirabelle add recipe-level wine pairing " +
+                                "notes. Return only JSON. Recommend wine styles, grapes, regions, " +
+                                "and pairing logic that suit the dish. Prefer practical guidance " +
+                                "over rare bottles. Include 3 to 5 concise suggestions. " +
+                                responseLanguageInstruction(language) +
+                                "Return valid json with this exact shape: " +
+                                "{\"notes\":\"Crisp white wines such as Sancerre or Albariño " +
+                                "work well because they cut through richness. A light red such as " +
+                                "Pinot Noir can also fit if served slightly chilled.\"}",
+                    ),
+                    textMessage(
+                        role = "user",
+                        content =
+                            "Recipe to pair. Return json only:\n" +
+                                json.encodeToString(RecipeDto.serializer(), recipe),
+                    ),
+                ),
+            temperature = if (usesOpenAiEndpoint(endpoint)) null else 0.0,
+            maxTokens = if (usesOpenAiEndpoint(endpoint)) null else wineEnrichmentTokenLimit,
+            maxCompletionTokens =
+                if (usesOpenAiEndpoint(endpoint)) wineEnrichmentOpenAiCompletionTokenLimit
+                else null,
+            responseFormat =
+                if (usesDeepSeekEndpoint(endpoint)) wineJsonObjectResponseFormat()
+                else recipePairingJsonSchemaResponseFormat(),
+        )
+
+    private fun photoRecognitionRequest(upload: UploadedImagePart, language: String) =
+        ChatCompletionRequest(
+            model = visionModel,
+            messages =
+                listOf(
+                    textMessage(
+                        role = "system",
+                        content =
+                            "You identify wine bottles for Mirabelle from label photos. Return " +
+                                "only JSON. Suggest zero to three candidate wines. Use candidates " +
+                                "only when the bottle can plausibly be identified from visible " +
+                                "label evidence. Include confidence from 0 to 1, short evidence, " +
+                                "and warnings for uncertain or inferred values. Include extracted " +
+                                "fallback facts when the label is readable but no candidate is " +
+                                "reliable. Fill only Mirabelle wine fields: name, producer, " +
+                                "region, country, type, vintage, organoleptic scores, nose, " +
+                                "palate, pairings, notes. Never include rating or color. Use wine " +
+                                "type values red, white, rose, or sparkling. Organoleptic scores " +
+                                "must be integers 0 to 5. " +
+                                responseLanguageInstruction(language) +
+                                "Return valid json with this exact shape: " +
+                                "{\"candidates\":[{\"id\":\"candidate-1\"," +
+                                "\"label\":\"producer wine vintage\",\"name\":\"wine name\"," +
+                                "\"producer\":\"producer\",\"region\":\"region\"," +
+                                "\"country\":\"country\",\"type\":\"red\",\"vintage\":\"2020\"," +
+                                "\"organo\":{\"acidity\":3,\"tannin\":3,\"body\":3," +
+                                "\"fruit\":3,\"finish\":3},\"nose\":\"black fruit\"," +
+                                "\"palate\":\"medium-bodied\",\"pairings\":\"roast chicken\"," +
+                                "\"notes\":\"identified from the front label\"," +
+                                "\"confidence\":0.86,\"evidence\":[\"front label text\"]," +
+                                "\"warnings\":[\"vintage is partly obscured\"]}]," +
+                                "\"extracted\":null,\"warnings\":[]}",
+                    ),
+                    ChatCompletionMessage(
+                        role = "user",
+                        content =
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("type", "text")
+                                        put(
+                                            "text",
+                                            "Analyze this bottle photo and return Mirabelle JSON only.",
+                                        )
+                                    }
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("type", "image_url")
+                                        put(
+                                            "image_url",
+                                            buildJsonObject { put("url", upload.dataUrl()) },
+                                        )
+                                    }
+                                )
+                            },
+                    ),
+                ),
+            temperature = if (usesOpenAiEndpoint(endpoint)) null else 0.0,
+            maxTokens = if (usesOpenAiEndpoint(endpoint)) null else winePhotoRecognitionTokenLimit,
+            maxCompletionTokens =
+                if (usesOpenAiEndpoint(endpoint)) winePhotoRecognitionOpenAiCompletionTokenLimit
+                else null,
+            responseFormat =
+                if (usesDeepSeekEndpoint(endpoint)) wineJsonObjectResponseFormat()
+                else winePhotoRecognitionJsonSchemaResponseFormat(),
+        )
+
+    private fun aiProviderErrorMessage(status: HttpStatusCode, body: String): String {
+        val parsedMessage =
+            runCatching {
+                    json
+                        .parseToJsonElement(body)
+                        .jsonObject["error"]
+                        ?.jsonObject
+                        ?.get("message")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }
+                .getOrNull()
+        val message = parsedMessage ?: body
+        if (status == HttpStatusCode.TooManyRequests || "rate-limit" in message.lowercase()) {
+            val retryAfter =
+                Regex("retry_after_seconds(?:_raw)?[\"']?\\s*[:=]\\s*\"?([0-9.]+)")
+                    .find(body)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.substringBefore(".")
+            return if (retryAfter != null) {
+                "AI provider is rate-limited right now. Please retry in about ${retryAfter}s or use a different model."
+            } else {
+                "AI provider is rate-limited right now. Please retry shortly or use a different model."
+            }
+        }
+        return LogRedaction.redact(message).take(240)
+    }
+
+    private fun wineJsonObjectResponseFormat(): JsonObject = buildJsonObject {
+        put("type", "json_object")
+    }
+
+    private fun wineJsonSchemaResponseFormat(): JsonObject = buildJsonObject {
+        put("type", "json_schema")
+        put(
+            "json_schema",
+            buildJsonObject {
+                put("name", "mirabelle_wine_enrichment")
+                put("strict", true)
+                put(
+                    "schema",
+                    buildJsonObject {
+                        put("type", "object")
+                        put("additionalProperties", false)
+                        put(
+                            "required",
+                            JsonArray(
+                                listOf(
+                                        "name",
+                                        "producer",
+                                        "region",
+                                        "country",
+                                        "type",
+                                        "vintage",
+                                        "organo",
+                                        "nose",
+                                        "palate",
+                                        "pairings",
+                                        "notes",
+                                        "confidence",
+                                        "warnings",
+                                    )
+                                    .map(::JsonPrimitive)
+                            ),
+                        )
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                nullableString("name")
+                                nullableString("producer")
+                                nullableString("region")
+                                nullableString("country")
+                                nullableEnum("type", listOf("red", "white", "rose", "sparkling"))
+                                nullableString("vintage")
+                                nullableOrgano()
+                                nullableString("nose")
+                                nullableString("palate")
+                                nullableString("pairings")
+                                nullableString("notes")
+                                nullableNumber("confidence", minimum = 0, maximum = 1)
+                                put(
+                                    "warnings",
+                                    buildJsonObject {
+                                        put("type", "array")
+                                        put("items", buildJsonObject { put("type", "string") })
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    private fun recipePairingJsonSchemaResponseFormat(): JsonObject = buildJsonObject {
+        put("type", "json_schema")
+        put(
+            "json_schema",
+            buildJsonObject {
+                put("name", "mirabelle_recipe_wine_pairing")
+                put("strict", true)
+                put(
+                    "schema",
+                    buildJsonObject {
+                        put("type", "object")
+                        put("additionalProperties", false)
+                        put("required", JsonArray(listOf(JsonPrimitive("notes"))))
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put("notes", buildJsonObject { put("type", "string") })
+                            },
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    private fun winePhotoRecognitionJsonSchemaResponseFormat(): JsonObject = buildJsonObject {
+        put("type", "json_schema")
+        put(
+            "json_schema",
+            buildJsonObject {
+                put("name", "mirabelle_wine_photo_recognition")
+                put("strict", true)
+                put(
+                    "schema",
+                    buildJsonObject {
+                        put("type", "object")
+                        put("additionalProperties", false)
+                        put(
+                            "required",
+                            JsonArray(
+                                listOf("candidates", "extracted", "warnings").map(::JsonPrimitive)
+                            ),
+                        )
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put(
+                                    "candidates",
+                                    buildJsonObject {
+                                        put("type", "array")
+                                        put("maxItems", 3)
+                                        put("items", winePhotoCandidateSchema())
+                                    },
+                                )
+                                put(
+                                    "extracted",
+                                    buildJsonObject {
+                                        put(
+                                            "anyOf",
+                                            buildJsonArray {
+                                                add(winePhotoCandidateSchema())
+                                                add(
+                                                    JsonObject(
+                                                        mapOf("type" to JsonPrimitive("null"))
+                                                    )
+                                                )
+                                            },
+                                        )
+                                    },
+                                )
+                                stringArray("warnings")
+                            },
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    private fun winePhotoCandidateSchema(): JsonObject = buildJsonObject {
+        put("type", "object")
+        put("additionalProperties", false)
+        put(
+            "required",
+            JsonArray(
+                listOf(
+                        "id",
+                        "label",
+                        "name",
+                        "producer",
+                        "region",
+                        "country",
+                        "type",
+                        "vintage",
+                        "organo",
+                        "nose",
+                        "palate",
+                        "pairings",
+                        "notes",
+                        "confidence",
+                        "evidence",
+                        "warnings",
+                    )
+                    .map(::JsonPrimitive)
+            ),
+        )
+        put(
+            "properties",
+            buildJsonObject {
+                nullableString("id")
+                nullableString("label")
+                nullableString("name")
+                nullableString("producer")
+                nullableString("region")
+                nullableString("country")
+                nullableEnum("type", listOf("red", "white", "rose", "sparkling"))
+                nullableString("vintage")
+                nullableOrgano()
+                nullableString("nose")
+                nullableString("palate")
+                nullableString("pairings")
+                nullableString("notes")
+                nullableNumber("confidence", minimum = 0, maximum = 1)
+                stringArray("evidence")
+                stringArray("warnings")
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.nullableString(name: String) {
+        put(
+            name,
+            buildJsonObject {
+                put(
+                    "type",
+                    buildJsonArray {
+                        addString("string")
+                        addString("null")
+                    },
+                )
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.stringArray(name: String) {
+        put(
+            name,
+            buildJsonObject {
+                put("type", "array")
+                put("items", buildJsonObject { put("type", "string") })
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.nullableEnum(name: String, values: List<String>) {
+        put(
+            name,
+            buildJsonObject {
+                put(
+                    "type",
+                    buildJsonArray {
+                        addString("string")
+                        addString("null")
+                    },
+                )
+                put("enum", JsonArray(values.map(::JsonPrimitive) + JsonNull))
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.nullableNumber(name: String, minimum: Int, maximum: Int) {
+        put(
+            name,
+            buildJsonObject {
+                put(
+                    "type",
+                    buildJsonArray {
+                        addString("number")
+                        addString("null")
+                    },
+                )
+                put("minimum", minimum)
+                put("maximum", maximum)
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.nullableOrgano() {
+        put(
+            "organo",
+            buildJsonObject {
+                put(
+                    "anyOf",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("type", "object")
+                                put("additionalProperties", false)
+                                put(
+                                    "required",
+                                    JsonArray(
+                                        listOf("acidity", "tannin", "body", "fruit", "finish")
+                                            .map(::JsonPrimitive)
+                                    ),
+                                )
+                                put(
+                                    "properties",
+                                    buildJsonObject {
+                                        score("acidity")
+                                        score("tannin")
+                                        score("body")
+                                        score("fruit")
+                                        score("finish")
+                                    },
+                                )
+                            }
+                        )
+                        add(JsonObject(mapOf("type" to JsonPrimitive("null"))))
+                    },
+                )
+            },
+        )
+    }
+
+    private fun JsonObjectBuilder.score(name: String) {
+        put(
+            name,
+            buildJsonObject {
+                put(
+                    "type",
+                    buildJsonArray {
+                        addString("integer")
+                        addString("null")
+                    },
+                )
+                put("minimum", 0)
+                put("maximum", 5)
+            },
+        )
+    }
+
+    private fun WineEnrichmentResponseDto.sanitized(): WineEnrichmentResponseDto =
+        copy(
+            name = name.clean(),
+            producer = producer.clean(),
+            region = region.clean(),
+            country = country.clean(),
+            type = type.clean()?.takeIf { it in validWineTypes },
+            vintage = vintage.clean(),
+            organo =
+                organo?.let {
+                    WineEnrichmentOrganolepticDto(
+                        acidity = it.acidity?.coerceIn(0, 5),
+                        tannin = it.tannin?.coerceIn(0, 5),
+                        body = it.body?.coerceIn(0, 5),
+                        fruit = it.fruit?.coerceIn(0, 5),
+                        finish = it.finish?.coerceIn(0, 5),
+                    )
+                },
+            nose = nose.clean(),
+            palate = palate.clean(),
+            pairings = pairings.clean(),
+            notes = notes.clean(),
+            confidence = confidence?.coerceIn(0.0, 1.0),
+            warnings = warnings.mapNotNull { it.clean() },
+        )
+
+    private fun WineEnrichmentResponseDto.hasUsefulSuggestion(): Boolean =
+        listOf(name, producer, region, country, type, vintage, nose, palate, pairings, notes).any {
+            !it.isNullOrBlank()
+        } ||
+            organo?.let {
+                listOf(it.acidity, it.tannin, it.body, it.fruit, it.finish).any { score ->
+                    score != null
+                }
+            } == true
+
+    private fun WinePhotoRecognitionResponseDto.hasUsefulPhotoRecognition(): Boolean =
+        candidates.isNotEmpty() || extracted != null
+
+    private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun JsonArrayBuilder.addString(value: String) = add(JsonPrimitive(value))
+
+    private fun textMessage(role: String, content: String): ChatCompletionMessage =
+        ChatCompletionMessage(role = role, content = JsonPrimitive(content))
+
+    private fun UploadedImagePart.dataUrl(): String {
+        val type = contentType.ifBlank { ContentType.Image.JPEG.toString() }
+        val encoded = Base64.getEncoder().encodeToString(bytes)
+        return "data:$type;base64,$encoded"
+    }
+
+    private fun JsonElement.redactedForLogs(): String {
+        return toString().redactedDataUrlsForLogs().take(4_000)
+    }
+
+    private fun String.redactedDataUrlsForLogs(): String =
+        Regex("data:image/[^\\\"]+;base64,[^\\\"]+").replace(this, "data:image/*;base64,[redacted]")
+
+    private val validWineTypes = setOf("red", "white", "rose", "sparkling")
+}
+
+internal fun sanitizeWinePhotoRecognitionResponse(
+    response: WinePhotoRecognitionResponseDto
+): WinePhotoRecognitionResponseDto =
+    response.copy(
+        candidates =
+            response.candidates
+                .mapIndexedNotNull { index, candidate ->
+                    candidate.sanitizeWinePhotoCandidate(defaultId = "candidate-${index + 1}")
+                }
+                .sortedByDescending { it.confidence ?: 0.0 }
+                .take(3),
+        extracted = response.extracted?.sanitizeWinePhotoCandidate(defaultId = "extracted"),
+        warnings = response.warnings.mapNotNull { it.photoClean() },
+    )
+
+private fun WinePhotoRecognitionCandidateDto.sanitizeWinePhotoCandidate(
+    defaultId: String
+): WinePhotoRecognitionCandidateDto? {
+    val cleaned =
+        copy(
+            id = id.photoClean() ?: defaultId,
+            label = label.photoClean(),
+            name = name.photoClean(),
+            producer = producer.photoClean(),
+            region = region.photoClean(),
+            country = country.photoClean(),
+            type = type.photoClean()?.lowercase()?.takeIf { it in photoRecognitionWineTypes },
+            vintage = vintage.photoClean(),
+            organo =
+                organo?.let {
+                    WineEnrichmentOrganolepticDto(
+                        acidity = it.acidity?.coerceIn(0, 5),
+                        tannin = it.tannin?.coerceIn(0, 5),
+                        body = it.body?.coerceIn(0, 5),
+                        fruit = it.fruit?.coerceIn(0, 5),
+                        finish = it.finish?.coerceIn(0, 5),
+                    )
+                },
+            nose = nose.photoClean(),
+            palate = palate.photoClean(),
+            pairings = pairings.photoClean(),
+            notes = notes.photoClean(),
+            confidence = confidence?.coerceIn(0.0, 1.0),
+            evidence = evidence.mapNotNull { it.photoClean() },
+            warnings = warnings.mapNotNull { it.photoClean() },
+        )
+    return cleaned.takeIf {
+        listOf(
+                it.label,
+                it.name,
+                it.producer,
+                it.region,
+                it.country,
+                it.type,
+                it.vintage,
+                it.nose,
+                it.palate,
+                it.pairings,
+                it.notes,
+            )
+            .any { value -> !value.isNullOrBlank() } ||
+            it.organo != null ||
+            it.evidence.isNotEmpty() ||
+            it.warnings.isNotEmpty()
+    }
+}
+
+private fun String?.photoClean(): String? = this?.trim()?.takeIf { it.isNotBlank() }
+
+private val photoRecognitionWineTypes = setOf("red", "white", "rose", "sparkling")
+
+private fun normalizeChatCompletionsEndpoint(rawEndpoint: String): String {
+    val raw = rawEndpoint.trim().ifBlank { defaultAiEndpoint }
+    val query = raw.substringAfter("?", missingDelimiterValue = "")
+    val endpoint = raw.substringBefore("?").trimEnd('/')
+    val normalized =
+        when {
+            endpoint.endsWith("/chat/completions") -> endpoint
+            endpoint.endsWith("/v1") -> "$endpoint/chat/completions"
+            else -> "$endpoint/v1/chat/completions"
+        }
+    return if (query.isBlank()) normalized else "$normalized?$query"
+}
+
+private fun configuredAiApiKey(endpoint: String): String? =
+    ServerConfig.optional("MIRABELLE_AI_API_KEY")
+        ?: ServerConfig.optional("MIRABELLE_OPENAI_API_KEY")?.takeIf {
+            usesOpenAiEndpoint(endpoint)
+        }
+        ?: ServerConfig.optional("MIRABELLE_AI_OPENAI_KEY")?.takeIf { usesOpenAiEndpoint(endpoint) }
+        ?: ServerConfig.optional("MIRABELLE_OPENROUTER_API_KEY")?.takeIf {
+            usesOpenRouterEndpoint(endpoint)
+        }
+
+private fun configuredAiEndpoint(): String =
+    ServerConfig.optional("MIRABELLE_AI_ENDPOINT")
+        ?: ServerConfig.optional("MIRABELLE_AI_BASE_URL")
+        ?: ServerConfig.optional("MIRABELLE_OPENROUTER_ENDPOINT")
+        ?: defaultAiEndpoint
+
+private fun configuredAiModel(): String =
+    ServerConfig.optional("MIRABELLE_AI_MODEL")
+        ?: ServerConfig.optional("MIRABELLE_OPENROUTER_MODEL")
+        ?: "openrouter/free"
+
+private fun configuredAiVisionModel(): String =
+    ServerConfig.optional("MIRABELLE_AI_VISION_MODEL") ?: configuredAiModel()
+
+private fun responseLanguageInstruction(language: String): String =
+    when (language.lowercase().substringBefore("-")) {
+        "fr" -> "Write user-facing text fields and warnings in French. "
+        "es" -> "Write user-facing text fields and warnings in Spanish. "
+        else -> "Write user-facing text fields and warnings in English. "
+    }
+
+private const val defaultAiEndpoint = "https://openrouter.ai/api/v1/chat/completions"
+
+private fun usesOpenRouterEndpoint(endpoint: String): Boolean =
+    "openrouter.ai" in endpoint.lowercase()
+
+private fun usesOpenAiEndpoint(endpoint: String): Boolean = "api.openai.com" in endpoint.lowercase()
+
+private fun usesDeepSeekEndpoint(endpoint: String): Boolean =
+    "api.deepseek.com" in endpoint.lowercase()
+
+private const val wineEnrichmentTokenLimit = 1_200
+
+private const val wineEnrichmentOpenAiCompletionTokenLimit = 2_500
+
+private const val winePhotoRecognitionTokenLimit = 1_800
+
+private const val winePhotoRecognitionOpenAiCompletionTokenLimit = 3_500
+
+private fun redactedEndpointForLogs(endpoint: String): String =
+    endpoint.substringBefore("?").take(160)
+
+data class WineAiReadinessCheck(val status: String, val detail: String)
+
+class WineEnrichmentServiceException(val status: HttpStatusCode, override val message: String) :
+    Exception(message)
+
+@Serializable
+private data class ChatCompletionRequest(
+    val model: String,
+    val messages: List<ChatCompletionMessage>,
+    val temperature: Double? = null,
+    @SerialName("max_tokens") val maxTokens: Int? = null,
+    @SerialName("max_completion_tokens") val maxCompletionTokens: Int? = null,
+    @SerialName("response_format") val responseFormat: JsonElement,
+)
+
+@Serializable private data class ChatCompletionMessage(val role: String, val content: JsonElement)
+
+@Serializable
+private data class ChatCompletionResponse(val choices: List<ChatCompletionChoice> = emptyList())
+
+@Serializable private data class ChatCompletionChoice(val message: ChatCompletionChoiceMessage)
+
+@Serializable private data class ChatCompletionChoiceMessage(val content: String? = null)

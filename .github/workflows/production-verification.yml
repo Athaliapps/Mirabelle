@@ -1,0 +1,96 @@
+name: Production Verification
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gradle:
+    name: Gradle verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Wasm runtime dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libatomic1
+
+      - name: Check formatting
+        run: ./gradlew spotlessCheck --no-daemon
+
+      - name: Run shared JVM tests
+        run: ./gradlew :shared:jvmTest --no-daemon
+
+      - name: Run server tests
+        run: ./gradlew :server:test --no-daemon
+
+      - name: Compile Compose metadata
+        run: ./gradlew :composeApp:compileKotlinMetadata --no-daemon
+
+      - name: Compile Wasm development executable
+        run: ./gradlew :composeApp:compileDevelopmentExecutableKotlinWasmJs --no-daemon
+
+      - name: Assemble Android debug app
+        run: ./gradlew :androidApp:assembleDebug --no-daemon
+
+      - name: Assemble Android release app
+        run: ./gradlew :androidApp:assembleRelease --no-daemon
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build production image
+        run: |
+          sed -i 's/^mirabelle.version=.*/mirabelle.version=0.0.0/' gradle.properties
+          docker build --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci .
+
+      - name: Run production image health smoke
+        run: |
+          docker run --detach --name mirabelle-ci-smoke \
+            --publish 8080:8080 \
+            --env MIRABELLE_AUTH_MODE=basic \
+            --env MIRABELLE_AUTH_SESSION_SECRET=ci-smoke-session-secret-with-at-least-32-bytes \
+            --env MIRABELLE_BASIC_USERNAME=ci-admin \
+            --env MIRABELLE_BASIC_PASSWORD=ci-smoke-basic-password-12345 \
+            --env MIRABELLE_PUBLIC_BASE_URL=http://localhost:8080 \
+            --env MIRABELLE_CORS_ALLOWED_ORIGINS=http://localhost:8080 \
+            mirabelle:ci
+          for attempt in {1..30}; do
+            if curl -fsS http://localhost:8080/health > health.json; then
+              break
+            fi
+            sleep 2
+          done
+          cat health.json
+          grep '"version":"0.0.0"' health.json
+
+      - name: Stop production image smoke
+        if: always()
+        run: docker rm -f mirabelle-ci-smoke || true

@@ -1,0 +1,77 @@
+package com.mirabelle.server.plugins
+
+import com.mirabelle.server.ai.WineAiEnrichmentService
+import com.mirabelle.server.archive.ArchiveMediaStore
+import com.mirabelle.server.archive.ArchiveService
+import com.mirabelle.server.auth.AuthService
+import com.mirabelle.server.auth.AuthSessionDao
+import com.mirabelle.server.auth.HttpOidcJwtMetadataClient
+import com.mirabelle.server.auth.OidcBearerAuthenticator
+import com.mirabelle.server.auth.OidcBearerJwtVerifier
+import com.mirabelle.server.auth.OidcClient
+import com.mirabelle.server.auth.OidcJwtMetadataClient
+import com.mirabelle.server.auth.ServerAuthConfig
+import com.mirabelle.server.config.ServerConfig
+import com.mirabelle.server.db.dao.CocktailDao
+import com.mirabelle.server.db.dao.CookingSessionDao
+import com.mirabelle.server.db.dao.DinnerDao
+import com.mirabelle.server.db.dao.DrinkDao
+import com.mirabelle.server.db.dao.ImageDao
+import com.mirabelle.server.db.dao.IngredientDao
+import com.mirabelle.server.db.dao.RecipeDao
+import com.mirabelle.server.db.dao.RecipeImportSettingsDao
+import com.mirabelle.server.db.dao.ShoppingDao
+import com.mirabelle.server.db.dao.UserSettingsDao
+import com.mirabelle.server.db.dao.WineDao
+import com.mirabelle.server.images.ImageStorage
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.*
+import kotlinx.serialization.json.Json
+import org.koin.dsl.module
+import org.koin.ktor.plugin.Koin
+
+val serverModule = module {
+    single {
+        HttpClient(OkHttp) {
+            expectSuccess = false
+            install(HttpTimeout) {
+                connectTimeoutMillis = 5_000
+                val aiTimeout =
+                    ServerConfig.value("MIRABELLE_AI_REQUEST_TIMEOUT_MS", "180000").toLongOrNull()
+                        ?: 180_000
+                requestTimeoutMillis = aiTimeout
+                socketTimeoutMillis = aiTimeout
+            }
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+    }
+    single { ServerAuthConfig.load() }
+    single { AuthSessionDao(get()) }
+    single { OidcClient(get(), get()) }
+    single<OidcJwtMetadataClient> { HttpOidcJwtMetadataClient(get()) }
+    single<OidcBearerAuthenticator> { OidcBearerJwtVerifier(get(), get()) }
+    single { AuthService(get(), get(), get(), get()) }
+    single { UserSettingsDao() }
+    single { ImageStorage() }
+    single { ImageDao(get()) }
+    single { IngredientDao() }
+    single { RecipeImportSettingsDao() }
+    single { RecipeDao(get()) }
+    single { WineDao(get()) }
+    single { DrinkDao(get()) }
+    single { CocktailDao(get()) }
+    single { ShoppingDao(get(), get(), get()) }
+    single { DinnerDao(get(), get(), get()) }
+    single { CookingSessionDao(get(), get()) }
+    single { WineAiEnrichmentService(get()) }
+    single { ArchiveMediaStore(get(), get()) }
+    single { ArchiveService(get(), get(), get(), get(), get(), get(), get(), get()) }
+}
+
+fun Application.configureKoin() {
+    install(Koin) { modules(serverModule) }
+}

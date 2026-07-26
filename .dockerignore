@@ -1,0 +1,50 @@
+# Build output and dependency caches.
+.gradle/
+.kotlin/
+build/
+**/build/
+node_modules/
+
+# IDE and operating-system files.
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local environment and secrets.
+.env
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.crt
+*secret*
+*secrets*
+
+# Local runtime data and databases.
+mirabelle.db
+*.db
+*.sqlite
+*.sqlite3
+server/data/
+/data/
+/media/
+/images/
+
+# Private/internal release artifacts.
+.agents/
+.gitea/
+designs/
+
+# Local captures and ad-hoc reports.
+CleanShot*
+*.heic
+*.mov
+*.mp4
+*.log
+*.tmp

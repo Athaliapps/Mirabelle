@@ -1,0 +1,92 @@
+# ==================== Build outputs ====================
+build/
+**/build/
+!src/**/build/
+.gradle/
+
+# ==================== Kotlin Multiplatform ====================
+.kotlin/
+kotlin-js-store/
+
+# ==================== Android ====================
+*.apk
+*.aab
+*.dex
+*.ap_
+*.aar
+*.so
+local.properties
+
+# ==================== Android Studio / IntelliJ ====================
+.idea/
+*.iml
+!idea/
+!idea/*.iml
+!idea/workspace.xml
+*.swp
+*.swo
+*.log
+*.DS_Store
+
+# ==================== macOS / iOS ====================
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+
+# ==================== IDE & Tools ====================
+.cache/
+.externalNativeBuild/
+.cxx/
+gen/
+out/
+bin/
+captures
+node_modules/
+.claude/
+
+# ==================== Server artifacts ====================
+mirabelle.db
+server/mirabelle.db
+*.db
+*.sqlite
+*.sqlite3
+server/db/*.db
+server/db/*.sqlite
+server/*.pid
+*.webp
+server/data/
+data/
+media/
+/images/
+
+# ==================== Secrets ====================
+secrets.properties
+*.secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.crt
+
+# ==================== Private release artifacts ====================
+.agents/
+.gitea/
+designs/
+
+# ==================== Local captures ====================
+CleanShot*
+*.heic
+*.mov
+*.mp4
+
+
+docs/private_doc/*

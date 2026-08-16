@@ -137,7 +137,8 @@ Version source of truth:
 - Android build number: `mirabelle.android.versionCode` or `MIRABELLE_ANDROID_VERSION_CODE`
 
 Docker consumers set `MIRABELLE_DOCKER_IMAGE` to the full published image reference, for example
-`ghcr.io/<owner>/mirabelle:0.1.123` or `registry.example.com/<owner>/mirabelle:0.1.123`.
+`registry.gitlab.com/athaliar/mirabelle:0.2.143`. GitLab CI publishes versioned, commit-SHA, and
+`latest` tags after verification and a container health smoke test.
 
 ## Dependency Status
 

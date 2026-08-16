@@ -310,23 +310,11 @@ class WineAiEnrichmentService(
             model = model,
             messages =
                 listOf(
-                    textMessage(
-                        role = "system",
-                        content =
-                            "You are a sommelier helping Mirabelle add recipe-level wine pairing " +
-                                "notes. Return only JSON. Recommend wine styles, grapes, regions, " +
-                                "and pairing logic that suit the dish. Prefer practical guidance " +
-                                "over rare bottles. Include 3 to 5 concise suggestions. " +
-                                responseLanguageInstruction(language) +
-                                "Return valid json with this exact shape: " +
-                                "{\"notes\":\"Crisp white wines such as Sancerre or Albariño " +
-                                "work well because they cut through richness. A light red such as " +
-                                "Pinot Noir can also fit if served slightly chilled.\"}",
-                    ),
+                    textMessage(role = "system", content = recipePairingSystemPrompt(language)),
                     textMessage(
                         role = "user",
                         content =
-                            "Recipe to pair. Return json only:\n" +
+                            recipePairingUserInstruction(language) +
                                 json.encodeToString(RecipeDto.serializer(), recipe),
                     ),
                 ),
@@ -920,6 +908,57 @@ private fun responseLanguageInstruction(language: String): String =
         "fr" -> "Write user-facing text fields and warnings in French. "
         "es" -> "Write user-facing text fields and warnings in Spanish. "
         else -> "Write user-facing text fields and warnings in English. "
+    }
+
+internal fun recipePairingSystemPrompt(language: String): String =
+    if (language.lowercase().substringBefore("-") == "fr") {
+        "Tu es le sommelier de Mirabelle pour un public en France. Analyse le plat entier et " +
+            "pondère chaque élément selon sa quantité et son rôle : ingrédient principal, sauce et " +
+            "texture, cuisson, garniture, puis épices et herbes. Avant de répondre, compare " +
+            "silencieusement au moins 6 candidats : d'abord l'équilibre structurel, avec acidité, " +
+            "corps et tanins face au gras et à la texture ; ensuite les ponts aromatiques avec les " +
+            "éléments dominants ; enfin la tradition et l'accessibilité. Des saveurs terriennes ou " +
+            "savoureuses peuvent appeler un profil mûr, noisetté ou légèrement oxydatif. Un " +
+            "assaisonnement facultatif, secondaire ou dosé au goût ne doit pas déterminer seul le " +
+            "premier accord. Donne exactement 4 accords, du plus juste au plus alternatif. " +
+            "Chaque puce, en 25 à 40 mots, nomme un style ou cépage et une appellation ou région " +
+            "disponible en France, puis relie la structure et les arômes du vin à au moins deux " +
+            "éléments déterminants de la recette. Garde quatre profils distincts, ne répète pas le " +
+            "même cépage ou style plus de deux fois et conserve au moins trois options faciles à " +
+            "trouver. Un accord traditionnel plus pointu est pertinent seulement si son pont " +
+            "aromatique est particulièrement juste. N'invente rien et ne commente aucun élément " +
+            "absent. Écris uniquement en français naturel et correct. Avant l'émission, vérifie " +
+            "silencieusement le classement, les quatre puces et l'absence de mots " +
+            "étrangers. Ajoute, seulement si utile, une phrase de service sans puce, de 20 mots " +
+            "maximum. Retourne uniquement du JSON valide de forme exacte : " +
+            "{\"notes\":\"• Premier accord...\\n• Deuxième accord...\"}"
+    } else {
+        "You are Mirabelle's sommelier. Analyze the whole dish and weight each element by its " +
+            "quantity and role: main ingredient, sauce and texture, cooking method, sides, then " +
+            "spices and herbs. Before answering, silently compare at least 6 candidates: first by " +
+            "structural balance, including acidity, body, and tannins against fat and texture; " +
+            "then by aromatic bridges to dominant elements; finally by tradition and availability. " +
+            "Earthy or savory flavors can call for a mature, nutty, or gently oxidative profile. " +
+            "An optional, secondary, or 'to taste' seasoning must not determine the first pairing " +
+            "by itself. Give exactly 4 pairings ranked from best fit to more alternative. Each 25 " +
+            "to 40-word bullet must name " +
+            "a style or grape and an appellation or region, then connect the wine's structure and " +
+            "aromas to at least two decisive recipe elements. Keep four distinct profiles, do not " +
+            "repeat the same grape or style more than twice, and keep at least three readily " +
+            "available. Include a specialized traditional pairing only when its aromatic bridge " +
+            "is especially precise. Do not invent or comment on absent elements. " +
+            responseLanguageInstruction(language) +
+            "Use no words from another language. Before answering, silently check the ranking, " +
+            "wine logic, four bullets, and language. Only when useful, add one unbulleted serving " +
+            "sentence of at most 20 words. Return only valid JSON with this exact shape: " +
+            "{\"notes\":\"• First pairing...\\n• Second pairing...\"}"
+    }
+
+internal fun recipePairingUserInstruction(language: String): String =
+    if (language.lowercase().substringBefore("-") == "fr") {
+        "Recette à accorder. Retourne uniquement le JSON :\n"
+    } else {
+        "Recipe to pair. Return JSON only:\n"
     }
 
 private const val defaultAiEndpoint = "https://openrouter.ai/api/v1/chat/completions"

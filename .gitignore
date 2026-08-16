@@ -3,6 +3,7 @@ build/
 **/build/
 !src/**/build/
 .gradle/
+.gradle-ci/
 
 # ==================== Kotlin Multiplatform ====================
 .kotlin/
@@ -90,3 +91,5 @@ CleanShot*
 
 
 docs/private_doc/*
+mirabelle-model-results
+spikes/

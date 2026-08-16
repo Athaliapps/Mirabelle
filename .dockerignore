@@ -1,5 +1,6 @@
 # Build output and dependency caches.
 .gradle/
+.gradle-ci/
 .kotlin/
 build/
 **/build/

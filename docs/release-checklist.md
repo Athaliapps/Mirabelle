@@ -12,7 +12,7 @@ such as `0.1.123`.
 Release version inputs:
 
 - `gradle.properties`: `mirabelle.version` as `major.minor`
-- CI build number: appended to `mirabelle.version` during publishing
+- GitLab `CI_PIPELINE_IID`: appended to `mirabelle.version` for default-branch publishing
 - Android version code: `mirabelle.android.versionCode` or `MIRABELLE_ANDROID_VERSION_CODE`
 - Docker image reference for consumers: `MIRABELLE_DOCKER_IMAGE`
 
@@ -20,7 +20,7 @@ Before cutting a release:
 
 1. Set `mirabelle.version` to the target `major.minor`.
 2. Increment `mirabelle.android.versionCode`.
-3. Let CI publish `major.minor.build` from that base and the workflow run number.
+3. Let GitLab CI publish `major.minor.build` from that base and `CI_PIPELINE_IID`.
 4. Deploy the published image tag.
 5. Confirm `/health` reports the same version.
 6. Confirm deployment env values are real values, not `replace-with-*` examples; enabled auth modes
@@ -113,8 +113,24 @@ Run with Compose:
 docker compose --env-file .env up --build -d
 ```
 
+GitLab is the authoritative Docker publisher. Merge requests run the production verification gate
+without publishing. Successful default-branch pipelines publish:
+
+- `registry.gitlab.com/athaliar/mirabelle:<major.minor.pipeline-iid>`
+- `registry.gitlab.com/athaliar/mirabelle:sha-<full-commit-sha>`
+- `registry.gitlab.com/athaliar/mirabelle:latest`
+
+Semantic Git tags matching `v?MAJOR.MINOR.PATCH` publish the normalized version, exact Git tag when
+it differs, and full commit SHA. They do not update `latest`. The pipeline builds a local candidate
+image, checks `/health` and its version, and only then authenticates and pushes release tags.
+
+The project Container Registry must be enabled. The GitLab runner must support Docker-in-Docker;
+GitLab supplies the short-lived registry credentials through predefined CI variables.
+
 Release checks:
 
+- the GitLab verification job passes before the publish job starts;
+- the image tag and `/health` version match the expected pipeline or semantic version;
 - `docker compose --env-file .env config` renders the intended tag and env;
 - `/health` reports the release version;
 - `/ready` reports non-sensitive database, image root, auth, and AI status;

@@ -9,6 +9,7 @@ or hosting platform in front of the container.
 - `.env.example`: safe placeholder production environment.
 - `docker-compose.yml`: production-oriented Docker Compose service.
 - `Dockerfile`: builds the Ktor server and production Wasm bundle into one image.
+- `.gitlab-ci.yml`: verifies and publishes the production image to GitLab's Container Registry.
 - `docs/docker-environment.md`: complete Docker environment variable reference.
 
 Copy `.env.example` to `.env` on the deployment host and replace every placeholder. Do not commit
@@ -75,9 +76,11 @@ photo recognition, or pairing suggestions.
    docker compose --env-file .env up --build -d
    ```
 
-   To run a published image instead of building locally, set the full image reference in `.env`,
-   for example `MIRABELLE_DOCKER_IMAGE=ghcr.io/<owner>/mirabelle:0.1.123` or
-   `MIRABELLE_DOCKER_IMAGE=registry.example.com/<owner>/mirabelle:0.1.123`.
+   To run a published image instead of building locally, set the full image reference in `.env`:
+
+   ```shell
+   MIRABELLE_DOCKER_IMAGE=registry.gitlab.com/athaliar/mirabelle:0.2.143
+   ```
 
 5. Confirm liveness and readiness:
 
@@ -153,3 +156,21 @@ the Wasm development server.
 Before replacing a running production container, export a Mirabelle archive and keep an
 infrastructure backup of the Docker volume. The full lifecycle checklist lives in
 `docs/data-lifecycle.md`.
+
+## GitLab Container Publishing
+
+GitLab CI verifies merge requests without publishing images. Successful pipelines on the default
+branch publish version, commit, and `latest` tags. If `mirabelle.version=0.2` and the GitLab pipeline
+IID is `143`, the published tags are:
+
+- `registry.gitlab.com/athaliar/mirabelle:0.2.143`
+- `registry.gitlab.com/athaliar/mirabelle:sha-<full-commit-sha>`
+- `registry.gitlab.com/athaliar/mirabelle:latest`
+
+Git tags matching `v?MAJOR.MINOR.PATCH` publish the normalized version, full commit SHA, and exact Git
+tag. Tag pipelines never move `latest`.
+
+The GitLab project must have its Container Registry enabled and an available Linux runner that
+supports Docker-in-Docker. Registry credentials come from GitLab's predefined CI variables; no
+project-level registry password is required. The pipeline publishes images only. Production rollout,
+volume backup, and container replacement remain explicit deployment operations.

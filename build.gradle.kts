@@ -14,6 +14,13 @@ plugins {
 spotless {
     kotlin {
         target("**/*.kt", "**/*.kts")
+        targetExclude(
+            "**/build/**",
+            "**/.gradle/**",
+            "**/.gradle-ci/**",
+            "**/.kotlin/**",
+            "kotlin-js-store/**",
+        )
         ktfmt().kotlinlangStyle()
     }
 }

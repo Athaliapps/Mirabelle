@@ -1,0 +1,122 @@
+package com.mirabelle.server.ai
+
+import com.mirabelle.server.auth.ExternalJwtAuthConfig
+import com.mirabelle.server.auth.RemoteAiGatewayConfig
+import com.mirabelle.shared.dto.RemoteAiGatewayErrorDto
+import com.mirabelle.shared.dto.RemoteAiServiceTokenRequestDto
+import com.mirabelle.shared.dto.RemoteAiServiceTokenResponseDto
+import com.mirabelle.shared.dto.RemoteAiWineEnrichmentRequestDto
+import com.mirabelle.shared.dto.RemoteAiWineEnrichmentResponseDto
+import com.mirabelle.shared.dto.WineEnrichmentRequestDto
+import com.mirabelle.shared.dto.WineEnrichmentResponseDto
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+
+class RemoteAiGatewayClient(
+    private val http: HttpClient,
+    private val gateway: RemoteAiGatewayConfig,
+    private val tenant: ExternalJwtAuthConfig,
+) {
+    private val tokenMutex = Mutex()
+    private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var cachedToken: CachedServiceToken? = null
+
+    suspend fun enrich(
+        request: WineEnrichmentRequestDto,
+        requestId: String = UUID.randomUUID().toString(),
+    ): WineEnrichmentResponseDto {
+        val token = serviceToken()
+        val response =
+            http.post("${gateway.url}/v1/ai/v1/wine/enrich") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    RemoteAiWineEnrichmentRequestDto(
+                        tenantId = tenant.tenantId,
+                        requestId = requestId,
+                        input = request,
+                    )
+                )
+            }
+        if (response.status.value !in 200..299) {
+            val error =
+                runCatching {
+                        json.decodeFromString<RemoteAiGatewayErrorDto>(response.bodyAsText())
+                    }
+                    .getOrNull()
+            throw WineEnrichmentServiceException(
+                status = mapGatewayStatus(response.status),
+                message = gatewayErrorMessage(error?.error),
+            )
+        }
+        return response.body<RemoteAiWineEnrichmentResponseDto>().result
+    }
+
+    private suspend fun serviceToken(): CachedServiceToken {
+        cachedToken
+            ?.takeIf { it.expiresAt.isAfter(Instant.now().plusSeconds(15)) }
+            ?.let {
+                return it
+            }
+        return tokenMutex.withLock {
+            cachedToken?.takeIf { it.expiresAt.isAfter(Instant.now().plusSeconds(15)) }
+                ?: exchangeServiceToken().also { cachedToken = it }
+        }
+    }
+
+    private suspend fun exchangeServiceToken(): CachedServiceToken {
+        val response =
+            http.post("${gateway.url}/v1/ai/service-token") {
+                header(HttpHeaders.Authorization, "Mirabelle-Origin ${tenant.originCredential}")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    RemoteAiServiceTokenRequestDto(
+                        tenantId = tenant.tenantId,
+                        audience = gateway.audience,
+                    )
+                )
+            }
+        if (response.status.value !in 200..299) {
+            throw WineEnrichmentServiceException(
+                HttpStatusCode.ServiceUnavailable,
+                "Mirabelle AI authentication is temporarily unavailable.",
+            )
+        }
+        val body = response.body<RemoteAiServiceTokenResponseDto>()
+        return CachedServiceToken(body.accessToken, Instant.parse(body.expiresAt))
+    }
+
+    private fun mapGatewayStatus(status: HttpStatusCode): HttpStatusCode =
+        when (status) {
+            HttpStatusCode.PaymentRequired,
+            HttpStatusCode.Forbidden -> HttpStatusCode.Forbidden
+            HttpStatusCode.TooManyRequests -> HttpStatusCode.TooManyRequests
+            HttpStatusCode.BadRequest -> HttpStatusCode.BadRequest
+            else -> HttpStatusCode.ServiceUnavailable
+        }
+
+    private fun gatewayErrorMessage(code: String?): String =
+        when (code) {
+            "quota_exhausted" -> "Your monthly AI action quota has been used."
+            "access_required" -> "AI actions are not enabled for this hosted runtime."
+            "rate_limited" -> "Too many AI requests. Please wait and try again."
+            "gateway_unavailable" -> "Mirabelle AI is temporarily paused."
+            "request_in_progress" -> "This AI request is already in progress."
+            else -> "Mirabelle AI is temporarily unavailable."
+        }
+
+    private data class CachedServiceToken(val value: String, val expiresAt: Instant)
+}

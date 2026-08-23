@@ -7,7 +7,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Routing.shoppingRoutes(shoppingDao: ShoppingDao) {
+fun Route.shoppingRoutes(shoppingDao: ShoppingDao) {
     route("/api/shopping") {
         post("/merge") {
             val request = call.receive<MergeRequestDto>()

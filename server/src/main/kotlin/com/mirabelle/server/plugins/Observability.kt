@@ -1,5 +1,6 @@
 package com.mirabelle.server.plugins
 
+import com.mirabelle.server.auth.TenantPrincipal
 import com.mirabelle.server.observability.LogRedaction
 import com.mirabelle.server.observability.OperationalEvents
 import io.ktor.server.application.Application
@@ -9,6 +10,7 @@ import io.ktor.server.application.hooks.CallFailed
 import io.ktor.server.application.hooks.CallSetup
 import io.ktor.server.application.hooks.ResponseSent
 import io.ktor.server.application.install
+import io.ktor.server.auth.principal
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.util.AttributeKey
@@ -55,6 +57,7 @@ private val MirabelleObservabilityPlugin =
                 route = call.normalizedRouteForLogs(),
                 status = call.response.status()?.value ?: 0,
                 durationMs = durationMs,
+                tenant = call.principal<TenantPrincipal>()?.pseudonym,
             )
         }
     }

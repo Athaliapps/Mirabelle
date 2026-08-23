@@ -220,4 +220,7 @@ data class JsonWebKeyDto(
     val use: String? = null,
     val n: String? = null,
     val e: String? = null,
+    val crv: String? = null,
+    val x: String? = null,
+    val y: String? = null,
 )

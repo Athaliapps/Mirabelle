@@ -71,13 +71,14 @@ Spotless uses ktfmt:
 
 Docker deployment setup, reverse-proxy assumptions, and the startup checklist are documented in
 [docs/deployment.md](./docs/deployment.md). The complete Docker environment variable reference is in
-[docs/docker-environment.md](./docs/docker-environment.md).
+[docs/docker-environment.md](./docs/docker-environment.md). Provider-neutral hosting integration is
+documented in [docs/external-hosting.md](./docs/external-hosting.md).
 
 Start from [.env.example](./.env.example), replace every placeholder, and keep the real `.env` out of
 git. Production Docker requires explicit auth configuration:
 
-- `MIRABELLE_AUTH_MODE=basic` or `oidc`
-- `MIRABELLE_AUTH_SESSION_SECRET`
+- `MIRABELLE_AUTH_MODE=basic`, `oidc`, or `external-jwt`
+- `MIRABELLE_AUTH_SESSION_SECRET` for Basic and OIDC
 - `MIRABELLE_PUBLIC_BASE_URL`
 - `MIRABELLE_CORS_ALLOWED_ORIGINS`
 - `MIRABELLE_AUTH_COOKIE_SECURE=true`
@@ -105,6 +106,7 @@ Server auth is selected with `MIRABELLE_AUTH_MODE`:
 
 - `basic`: requires `MIRABELLE_BASIC_USERNAME` and `MIRABELLE_BASIC_PASSWORD`.
 - `oidc`: requires issuer, client ID/secret, redirect URIs, and an allowed subject or email.
+- `external-jwt`: verifies a fixed tenant identity with ES256 and a remote JWKS.
 - `disabled`: local-only and allowed only when `MIRABELLE_AUTH_ALLOW_DISABLED=true`.
 
 API keys, OIDC client secrets, and provider tokens stay on the server. They must not be committed,

@@ -1,10 +1,14 @@
 package com.mirabelle.server.plugins
 
+import com.mirabelle.server.ai.RemoteAiGatewayClient
 import com.mirabelle.server.ai.WineAiEnrichmentService
 import com.mirabelle.server.archive.ArchiveMediaStore
 import com.mirabelle.server.archive.ArchiveService
 import com.mirabelle.server.auth.AuthService
 import com.mirabelle.server.auth.AuthSessionDao
+import com.mirabelle.server.auth.ExternalJwksClient
+import com.mirabelle.server.auth.ExternalJwtAuthenticator
+import com.mirabelle.server.auth.HttpExternalJwksClient
 import com.mirabelle.server.auth.HttpOidcJwtMetadataClient
 import com.mirabelle.server.auth.OidcBearerAuthenticator
 import com.mirabelle.server.auth.OidcBearerJwtVerifier
@@ -54,7 +58,9 @@ val serverModule = module {
     single { OidcClient(get(), get()) }
     single<OidcJwtMetadataClient> { HttpOidcJwtMetadataClient(get()) }
     single<OidcBearerAuthenticator> { OidcBearerJwtVerifier(get(), get()) }
-    single { AuthService(get(), get(), get(), get()) }
+    single<ExternalJwksClient> { HttpExternalJwksClient(get()) }
+    single { ExternalJwtAuthenticator(get(), get()) }
+    single { AuthService(get(), get(), get(), get(), get()) }
     single { UserSettingsDao() }
     single { ImageStorage() }
     single { ImageDao(get()) }
@@ -67,7 +73,18 @@ val serverModule = module {
     single { ShoppingDao(get(), get(), get()) }
     single { DinnerDao(get(), get(), get()) }
     single { CookingSessionDao(get(), get()) }
-    single { WineAiEnrichmentService(get()) }
+    single {
+        val authConfig: ServerAuthConfig = get()
+        val gateway =
+            authConfig.remoteAiGateway?.let {
+                RemoteAiGatewayClient(
+                    http = get(),
+                    gateway = it,
+                    tenant = requireNotNull(authConfig.externalJwt),
+                )
+            }
+        WineAiEnrichmentService(get(), remoteGateway = gateway)
+    }
     single { ArchiveMediaStore(get(), get()) }
     single { ArchiveService(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

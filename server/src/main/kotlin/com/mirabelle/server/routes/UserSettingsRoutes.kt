@@ -8,12 +8,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
-import io.ktor.server.routing.Routing
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
-fun Routing.userSettingsRoutes(authService: AuthService, dao: UserSettingsDao) {
+fun Route.userSettingsRoutes(authService: AuthService, dao: UserSettingsDao) {
     route("/api/user-settings") {
         get {
             val user = call.authenticatedUser(authService) ?: return@get

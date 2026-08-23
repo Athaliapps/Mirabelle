@@ -29,8 +29,8 @@ For every Docker variable, default, and production note, see
 
 Set these before starting Docker:
 
-- `MIRABELLE_AUTH_MODE`: `basic` or `oidc`.
-- `MIRABELLE_AUTH_SESSION_SECRET`: random secret stored outside git.
+- `MIRABELLE_AUTH_MODE`: `basic`, `oidc`, or `external-jwt`.
+- `MIRABELLE_AUTH_SESSION_SECRET`: random secret stored outside git for Basic and OIDC.
 - `MIRABELLE_PUBLIC_BASE_URL`: public HTTPS origin, for example
   `https://mirabelle.example.com`.
 - `MIRABELLE_CORS_ALLOWED_ORIGINS`: usually the same public origin.
@@ -49,6 +49,9 @@ For OIDC, also set:
 - `MIRABELLE_OIDC_REDIRECT_URI_WEB`
 - `MIRABELLE_OIDC_REDIRECT_URI_NATIVE`
 - `MIRABELLE_OIDC_ALLOWED_SUB` or `MIRABELLE_OIDC_ALLOWED_EMAIL`
+
+For provider-neutral external hosting, use the settings and trust-boundary requirements in
+[external-hosting.md](./external-hosting.md).
 
 The current native OIDC flow opens the system browser, lets the server receive `/auth/callback`, and
 then the app exchanges the pending state manually. Set `MIRABELLE_OIDC_REDIRECT_URI_NATIVE` to the
@@ -128,7 +131,7 @@ frontend API base URL is needed.
 
 ## Startup Checklist
 
-- Auth mode is `basic` or `oidc`; production is never `disabled`.
+- Auth mode is `basic`, `oidc`, or `external-jwt`; production is never `disabled`.
 - Session secret is random and not committed.
 - Public base URL is the final HTTPS origin.
 - CORS allowed origins contain only trusted origins.

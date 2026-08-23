@@ -13,11 +13,11 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.respond
-import io.ktor.server.routing.Routing
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
-fun Routing.imageRoutes(imageDao: ImageDao) {
+fun Route.imageRoutes(imageDao: ImageDao) {
     route("/api/images") {
         post {
             val upload =

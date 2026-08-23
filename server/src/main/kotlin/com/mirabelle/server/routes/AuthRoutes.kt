@@ -1,6 +1,7 @@
 package com.mirabelle.server.routes
 
 import com.mirabelle.server.auth.AuthService
+import com.mirabelle.server.auth.EXTERNAL_JWT_PROVIDER
 import com.mirabelle.server.auth.LOGIN_KIND_NATIVE
 import com.mirabelle.server.auth.LOGIN_KIND_WEB
 import com.mirabelle.server.auth.OidcCallbackResult
@@ -8,16 +9,18 @@ import com.mirabelle.server.auth.ServerAuthMode
 import com.mirabelle.shared.dto.OidcNativeStartRequestDto
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.AuthenticationStrategy
+import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
-import io.ktor.server.routing.Routing
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
-fun Routing.authRoutes(authService: AuthService) {
+fun Route.authRoutes(authService: AuthService) {
     route("/auth") {
         get("/session") { call.respond(authService.sessionStatus(call)) }
 
@@ -30,6 +33,7 @@ fun Routing.authRoutes(authService: AuthService) {
                     val start = authService.startOidcLogin(LOGIN_KIND_WEB, returnTo)
                     call.respondRedirect(start.authorizationUrl)
                 }
+                ServerAuthMode.ExternalJwt -> call.respondUnsupportedAuthOperation()
             }
         }
 
@@ -112,6 +116,23 @@ fun Routing.authRoutes(authService: AuthService) {
             call.respond(mapOf("ok" to true))
         }
     }
+}
+
+fun Route.externalAuthRoutes(authService: AuthService) {
+    authenticate(EXTERNAL_JWT_PROVIDER, strategy = AuthenticationStrategy.Optional) {
+        get("/auth/session") { call.respond(authService.sessionStatus(call)) }
+    }
+    route("/auth") {
+        get("/login") { call.respondUnsupportedAuthOperation() }
+        get("/callback") { call.respondUnsupportedAuthOperation() }
+        post("/native/start") { call.respondUnsupportedAuthOperation() }
+        post("/native/exchange") { call.respondUnsupportedAuthOperation() }
+        post("/logout") { call.respondUnsupportedAuthOperation() }
+    }
+}
+
+private suspend fun io.ktor.server.application.ApplicationCall.respondUnsupportedAuthOperation() {
+    respond(HttpStatusCode.Conflict, mapOf("error" to "unsupported_auth_operation"))
 }
 
 private val nativeCallbackHtml =

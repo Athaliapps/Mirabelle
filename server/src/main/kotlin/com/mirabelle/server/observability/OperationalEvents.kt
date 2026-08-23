@@ -14,11 +14,13 @@ object OperationalEvents {
         route: String,
         status: Int,
         durationMs: Long,
+        tenant: String? = null,
     ) {
         val count = increment("http_request", "$route:$status")
         logger.info(
-            "event=http_request requestId={} method={} route={} status={} durationMs={} count={}",
+            "event=http_request requestId={} tenant={} method={} route={} status={} durationMs={} count={}",
             requestId,
+            tenant.orEmpty(),
             method,
             route,
             status,

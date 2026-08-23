@@ -24,7 +24,7 @@ import io.ktor.server.routing.*
  * These routes follow the same pattern as recipe routes. If you understood those, these will look
  * very familiar.
  */
-fun Routing.wineRoutes(
+fun Route.wineRoutes(
     wineDao: WineDao,
     dinnerDao: DinnerDao,
     wineEnrichmentService: WineAiEnrichmentService,
@@ -50,7 +50,7 @@ fun Routing.wineRoutes(
 
             val enriched =
                 try {
-                    wineEnrichmentService.enrich(request)
+                    wineEnrichmentService.enrich(request, call.requestIdOrNull())
                 } catch (e: WineEnrichmentServiceException) {
                     OperationalEvents.recordAiFailure(
                         event = "ai_wine_enrichment",

@@ -1,0 +1,10 @@
+{
+  "status": "ready",
+  "version": "0.2.0",
+  "checks": [
+    { "name": "database", "status": "ok" },
+    { "name": "imageRoot", "status": "ok" },
+    { "name": "auth", "status": "ok" },
+    { "name": "ai", "status": "ok" }
+  ]
+}

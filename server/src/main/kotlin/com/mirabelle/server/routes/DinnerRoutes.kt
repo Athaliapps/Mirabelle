@@ -9,7 +9,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Routing.dinnerRoutes(dao: DinnerDao, cookingSessionDao: CookingSessionDao) {
+fun Route.dinnerRoutes(dao: DinnerDao, cookingSessionDao: CookingSessionDao) {
     route("/api/dinners") {
         get {
             val query = call.request.queryParameters["q"]

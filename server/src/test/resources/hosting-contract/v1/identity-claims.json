@@ -1,0 +1,12 @@
+{
+  "iss": "https://identity.example.invalid",
+  "aud": "mirabelle-tenant",
+  "sub": "018f3b3f-47ca-7f89-88aa-35f747a7a300",
+  "tenant_id": "018f3b3f-47ca-7f89-88aa-35f747a7a321",
+  "sid": "018f3b3f-47ca-7f89-88aa-35f747a7a322",
+  "jti": "018f3b3f-47ca-7f89-88aa-35f747a7a323",
+  "iat": 1787515200,
+  "nbf": 1787515200,
+  "exp": 1787515500,
+  "entitlement_version": 7
+}

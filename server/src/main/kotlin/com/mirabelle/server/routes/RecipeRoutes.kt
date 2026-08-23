@@ -19,7 +19,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Routing.recipeRoutes(
+fun Route.recipeRoutes(
     dao: RecipeDao,
     dinnerDao: DinnerDao,
     cookingSessionDao: CookingSessionDao,

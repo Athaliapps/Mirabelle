@@ -9,7 +9,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Routing.ingredientRoutes(dao: IngredientDao) {
+fun Route.ingredientRoutes(dao: IngredientDao) {
     route("/api/ingredients") {
         get {
             val query = call.request.queryParameters["q"]

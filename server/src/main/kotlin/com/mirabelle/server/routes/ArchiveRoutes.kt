@@ -14,12 +14,12 @@ import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
-import io.ktor.server.routing.Routing
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import java.time.LocalDate
 
-fun Routing.archiveRoutes(service: ArchiveService) {
+fun Route.archiveRoutes(service: ArchiveService) {
     get("/api/export") {
         val fileName = "mirabelle-archive-${LocalDate.now()}.zip"
         call.response.header(

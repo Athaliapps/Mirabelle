@@ -74,4 +74,5 @@ dependencies {
 
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.ktor.serverTestHost)
+    testImplementation(libs.ktor.client.mock)
 }

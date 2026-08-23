@@ -8,7 +8,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
-fun Routing.recipeImportSettingsRoutes(dao: RecipeImportSettingsDao) {
+fun Route.recipeImportSettingsRoutes(dao: RecipeImportSettingsDao) {
     route("/api/recipe-import/measurement-tokens") {
         get { call.respond(dao.measurementTokens()) }
 

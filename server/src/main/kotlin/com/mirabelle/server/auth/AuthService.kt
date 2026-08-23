@@ -8,6 +8,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.principal
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.header
@@ -21,6 +22,7 @@ class AuthService(
     private val sessionDao: AuthSessionDao,
     private val oidcClient: OidcClient,
     private val oidcBearerAuthenticator: OidcBearerAuthenticator,
+    private val externalJwtAuthenticator: ExternalJwtAuthenticator,
 ) {
     fun isPublic(call: ApplicationCall): Boolean {
         val path = call.request.path()
@@ -35,6 +37,10 @@ class AuthService(
             ServerAuthMode.Disabled -> AuthenticatedUser(subject = "local-dev", email = null)
             ServerAuthMode.Basic -> authenticateBasic(call)
             ServerAuthMode.Oidc -> authenticateOidc(call)
+            ServerAuthMode.ExternalJwt ->
+                call.principal<TenantPrincipal>()?.let {
+                    AuthenticatedUser(subject = it.subject, email = null)
+                }
         }
 
     suspend fun respondUnauthenticated(call: ApplicationCall) {
@@ -62,6 +68,8 @@ class AuthService(
                 }
             }
             ServerAuthMode.Disabled -> call.respond(HttpStatusCode.Unauthorized)
+            ServerAuthMode.ExternalJwt ->
+                call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "invalid_token"))
         }
     }
 
@@ -73,6 +81,7 @@ class AuthService(
                     ServerAuthMode.Disabled -> AuthModeDto.Disabled
                     ServerAuthMode.Basic -> AuthModeDto.Basic
                     ServerAuthMode.Oidc -> AuthModeDto.Oidc
+                    ServerAuthMode.ExternalJwt -> AuthModeDto.ExternalJwt
                 },
             authenticated = user != null,
             subject = user?.subject,
@@ -151,9 +160,12 @@ class AuthService(
                 cookieToken(call)?.let(sessionDao::revoke)
             }
             ServerAuthMode.Basic,
-            ServerAuthMode.Disabled -> Unit
+            ServerAuthMode.Disabled,
+            ServerAuthMode.ExternalJwt -> Unit
         }
     }
+
+    suspend fun readiness(): Boolean = externalJwtAuthenticator.readiness()
 
     fun appendSessionCookie(call: ApplicationCall, token: String) {
         val secure = if (config.cookieSecure) "; Secure" else ""

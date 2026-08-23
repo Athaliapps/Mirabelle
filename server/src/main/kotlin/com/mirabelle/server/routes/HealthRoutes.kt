@@ -21,7 +21,7 @@ data class ReadinessResponse(
 
 @Serializable data class ReadinessCheckResponse(val name: String, val status: String)
 
-fun Routing.healthRoutes(
+fun Route.healthRoutes(
     imageStorage: ImageStorage,
     authService: AuthService,
     wineAiEnrichmentService: WineAiEnrichmentService,
@@ -64,10 +64,8 @@ private fun imageRootReadiness(imageStorage: ImageStorage): ReadinessCheck =
         }
         .getOrElse { ReadinessCheck(name = "imageRoot", status = "error") }
 
-private fun authReadiness(authService: AuthService): ReadinessCheck {
-    val configured = authService.config.mode.name.isNotBlank()
-    return ReadinessCheck(name = "auth", status = if (configured) "ok" else "error")
-}
+private suspend fun authReadiness(authService: AuthService): ReadinessCheck =
+    ReadinessCheck(name = "auth", status = if (authService.readiness()) "ok" else "error")
 
 private fun aiReadiness(service: WineAiEnrichmentService): ReadinessCheck {
     val check = service.readinessCheck()

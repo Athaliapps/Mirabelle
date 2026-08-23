@@ -85,7 +85,8 @@ fun LoginScreen(state: AuthSessionUiState, viewModel: AuthSessionViewModel) {
                 Text(
                     text =
                         when (state.mode) {
-                            AuthModeDto.Oidc -> stringResource(Res.string.auth_oidc_hint)
+                            AuthModeDto.Oidc,
+                            AuthModeDto.ExternalJwt -> stringResource(Res.string.auth_oidc_hint)
                             else -> stringResource(Res.string.auth_basic_hint)
                         },
                     fontSize = 14.sp,
@@ -97,6 +98,10 @@ fun LoginScreen(state: AuthSessionUiState, viewModel: AuthSessionViewModel) {
                 when (state.mode) {
                     AuthModeDto.Oidc -> OidcLoginControls(state = state, viewModel = viewModel)
                     AuthModeDto.Disabled ->
+                        Button(onClick = viewModel::refreshSession) {
+                            Text(stringResource(Res.string.action_sign_in))
+                        }
+                    AuthModeDto.ExternalJwt ->
                         Button(onClick = viewModel::refreshSession) {
                             Text(stringResource(Res.string.action_sign_in))
                         }

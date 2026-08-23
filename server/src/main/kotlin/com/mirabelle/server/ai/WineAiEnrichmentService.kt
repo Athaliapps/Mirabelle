@@ -40,6 +40,7 @@ import org.slf4j.LoggerFactory
 
 class WineAiEnrichmentService(
     private val httpClient: HttpClient,
+    private val remoteGateway: RemoteAiGatewayClient? = null,
     private val endpoint: String = normalizeChatCompletionsEndpoint(configuredAiEndpoint()),
     private val apiKey: String? = configuredAiApiKey(endpoint),
     private val model: String = configuredAiModel(),
@@ -54,7 +55,13 @@ class WineAiEnrichmentService(
         ServerConfig.value("MIRABELLE_AI_DEBUG_LOGGING", "false").toBooleanStrictOrNull() ?: false
 
     fun readinessCheck(): WineAiReadinessCheck =
-        if (apiKey.isNullOrBlank()) {
+        if (remoteGateway != null) {
+            WineAiReadinessCheck(
+                status = "ok",
+                detail =
+                    "Remote AI gateway configured; provider credentials are not present in this runtime.",
+            )
+        } else if (apiKey.isNullOrBlank()) {
             WineAiReadinessCheck(
                 status = "warning",
                 detail =
@@ -68,7 +75,13 @@ class WineAiEnrichmentService(
             )
         }
 
-    suspend fun enrich(request: WineEnrichmentRequestDto): WineEnrichmentResponseDto {
+    suspend fun enrich(
+        request: WineEnrichmentRequestDto,
+        requestId: String? = null,
+    ): WineEnrichmentResponseDto {
+        remoteGateway?.let {
+            return it.enrich(request, requestId ?: java.util.UUID.randomUUID().toString())
+        }
         val content = chatCompletionContent(chatCompletionRequest(request), request)
 
         val parsed =

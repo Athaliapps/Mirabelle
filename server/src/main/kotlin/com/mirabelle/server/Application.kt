@@ -3,6 +3,10 @@ package com.mirabelle.server
 import com.mirabelle.server.ai.WineAiEnrichmentService
 import com.mirabelle.server.archive.ArchiveService
 import com.mirabelle.server.auth.AuthService
+import com.mirabelle.server.auth.EXTERNAL_JWT_PROVIDER
+import com.mirabelle.server.auth.ExternalJwtAuthenticator
+import com.mirabelle.server.auth.ServerAuthMode
+import com.mirabelle.server.auth.configureExternalJwtAuthentication
 import com.mirabelle.server.db.DatabaseFactory
 import com.mirabelle.server.db.dao.CocktailDao
 import com.mirabelle.server.db.dao.CookingSessionDao
@@ -23,6 +27,7 @@ import com.mirabelle.server.routes.cocktailRoutes
 import com.mirabelle.server.routes.cookingSessionRoutes
 import com.mirabelle.server.routes.dinnerRoutes
 import com.mirabelle.server.routes.drinkRoutes
+import com.mirabelle.server.routes.externalAuthRoutes
 import com.mirabelle.server.routes.healthRoutes
 import com.mirabelle.server.routes.imageRoutes
 import com.mirabelle.server.routes.ingredientRoutes
@@ -34,6 +39,7 @@ import com.mirabelle.server.routes.wineRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.auth.authenticate
 import io.ktor.server.engine.*
 import io.ktor.server.http.content.staticFiles
 import io.ktor.server.netty.*
@@ -69,17 +75,13 @@ fun Application.module() {
     val wineEnrichmentService: WineAiEnrichmentService = get()
     val archiveService: ArchiveService = get()
     val authService: AuthService = get()
+    val externalJwtAuthenticator: ExternalJwtAuthenticator = get()
     val userSettingsDao: UserSettingsDao = get()
-    routing {
-        intercept(ApplicationCallPipeline.Plugins) {
-            if (authService.isPublic(call)) return@intercept
-            if (authService.authenticate(call) == null) {
-                authService.respondUnauthenticated(call)
-                finish()
-            }
-        }
-        healthRoutes(imageStorage, authService, wineEnrichmentService)
-        authRoutes(authService)
+    if (authService.config.mode == ServerAuthMode.ExternalJwt) {
+        configureExternalJwtAuthentication(externalJwtAuthenticator)
+    }
+
+    fun Route.protectedApplicationRoutes() {
         userSettingsRoutes(authService, userSettingsDao)
         archiveRoutes(archiveService)
         imageRoutes(imageDao)
@@ -99,6 +101,25 @@ fun Application.module() {
         dinnerRoutes(dinnerDao, cookingSessionDao)
         cookingSessionRoutes(cookingSessionDao)
         webRoutes(imageStorage)
+    }
+
+    routing {
+        healthRoutes(imageStorage, authService, wineEnrichmentService)
+        if (authService.config.mode == ServerAuthMode.ExternalJwt) {
+            externalAuthRoutes(authService)
+            authenticate(EXTERNAL_JWT_PROVIDER) { protectedApplicationRoutes() }
+        } else {
+            authRoutes(authService)
+            route("") {
+                intercept(ApplicationCallPipeline.Plugins) {
+                    if (authService.authenticate(call) == null) {
+                        authService.respondUnauthenticated(call)
+                        finish()
+                    }
+                }
+                protectedApplicationRoutes()
+            }
+        }
     }
 }
 

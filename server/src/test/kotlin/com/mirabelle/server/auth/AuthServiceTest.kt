@@ -103,7 +103,14 @@ class AuthServiceTest {
     private fun io.ktor.server.application.Application.authRoutes(
         jwtAuthenticator: OidcBearerAuthenticator
     ) {
-        val authService = AuthService(config(), sessionDao, unusedOidcClient(), jwtAuthenticator)
+        val authService =
+            AuthService(
+                config(),
+                sessionDao,
+                unusedOidcClient(),
+                jwtAuthenticator,
+                ExternalJwtAuthenticator(config(), UnusedExternalJwksClient),
+            )
         routing {
             get("/api/whoami") {
                 val user = authService.authenticate(call)
@@ -149,5 +156,9 @@ class AuthServiceTest {
             token
                 ?.takeIf { it == "jwt-token" }
                 ?.let { AuthenticatedUser(subject = "jwt-subject", email = "jwt@example.com") }
+    }
+
+    private object UnusedExternalJwksClient : ExternalJwksClient {
+        override suspend fun fetch(url: String): JsonWebKeySetDto = error("not used")
     }
 }

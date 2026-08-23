@@ -7,6 +7,7 @@ enum class AuthModeDto {
     Disabled,
     Basic,
     Oidc,
+    ExternalJwt,
 }
 
 @Serializable

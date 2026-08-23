@@ -35,9 +35,9 @@ Authentication is required for production Docker. Template values such as `repla
 
 | Variable | Default | Required | Description |
 |---|---:|---|---|
-| `MIRABELLE_AUTH_MODE` | none | Yes | `basic`, `oidc`, or `disabled`. Use `basic` or `oidc` in production. |
+| `MIRABELLE_AUTH_MODE` | none | Yes | `basic`, `oidc`, `external-jwt`, or `disabled`. Never use `disabled` in production. |
 | `MIRABELLE_AUTH_ALLOW_DISABLED` | `false` | No | Must be `true` before `MIRABELLE_AUTH_MODE=disabled` is accepted. Local smoke tests only. |
-| `MIRABELLE_AUTH_SESSION_SECRET` | none | Yes unless auth is disabled | Secret used to hash server-issued session tokens. Must be at least 32 characters and stored outside git. Rotate carefully because existing sessions become invalid. |
+| `MIRABELLE_AUTH_SESSION_SECRET` | none | Yes for Basic/OIDC | Secret used to hash server-issued session tokens. External-JWT mode does not mint local sessions. Must be at least 32 characters and stored outside git. Rotate carefully because existing sessions become invalid. |
 | `MIRABELLE_AUTH_SESSION_TTL_SECONDS` | `604800` | No | Session lifetime in seconds. Default is 7 days. Must be a positive integer. |
 | `MIRABELLE_AUTH_COOKIE_SECURE` | `true` in Compose | No | Adds `Secure` to the OIDC web session cookie. Keep `true` behind HTTPS. Use `false` only for local HTTP tests. |
 
@@ -102,6 +102,23 @@ Then call Mirabelle with the returned access token:
 curl "https://mirabelle.example/api/recipes" \
   -H "Authorization: Bearer <access-token>"
 ```
+
+## External Hosting
+
+External hosting is optional and provider-neutral. It keeps Basic and OIDC unchanged while allowing
+a trusted hosting layer to supply tenant-bound ES256 identity. See
+[external-hosting.md](./external-hosting.md) for the complete token, origin, cookie, and rotation
+contract.
+
+| Variable | Default | Required | Description |
+|---|---:|---|---|
+| `MIRABELLE_EXTERNAL_JWT_TENANT_ID` | none | Yes for external JWT | Immutable tenant UUID assigned to this isolated runtime. |
+| `MIRABELLE_EXTERNAL_JWT_ISSUER` | none | Yes for external JWT | Exact HTTPS access-token issuer. |
+| `MIRABELLE_EXTERNAL_JWT_AUDIENCE` | none | Yes for external JWT | Required token audience. |
+| `MIRABELLE_EXTERNAL_JWT_JWKS_URL` | none | Yes for external JWT | HTTPS JWKS endpoint containing ES256 public keys. |
+| `MIRABELLE_EXTERNAL_ORIGIN_CREDENTIAL` | none | Yes for external JWT | Per-runtime secret injected by the trusted proxy; at least 32 characters. |
+| `MIRABELLE_REMOTE_AI_GATEWAY_URL` | none | No | HTTPS base URL for a provider-neutral remote AI gateway. Requires external-JWT mode and its audience setting. |
+| `MIRABELLE_REMOTE_AI_GATEWAY_AUDIENCE` | none | No | Audience used by the remote AI service-token exchange. Requires the gateway URL. |
 
 ## Storage And Database
 

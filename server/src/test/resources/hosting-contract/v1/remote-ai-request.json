@@ -1,0 +1,17 @@
+{
+  "tenantId": "018f3b3f-47ca-7f89-88aa-35f747a7a321",
+  "requestId": "018f3b3f-47ca-7f89-88aa-35f747a7a324",
+  "input": {
+    "language": "en",
+    "name": "Example Wine",
+    "producer": "Example Producer",
+    "region": "Bordeaux",
+    "country": "France",
+    "type": "red",
+    "vintage": "2020",
+    "nose": "",
+    "palate": "",
+    "pairings": "",
+    "notes": ""
+  }
+}

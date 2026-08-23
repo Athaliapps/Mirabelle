@@ -1,0 +1,30 @@
+{
+  "result": {
+    "name": "Example Wine",
+    "producer": "Example Producer",
+    "region": "Bordeaux",
+    "country": "France",
+    "type": "red",
+    "vintage": "2020",
+    "organo": {
+      "acidity": 3,
+      "tannin": 4,
+      "body": 4,
+      "fruit": 3,
+      "finish": 4
+    },
+    "nose": "blackcurrant",
+    "palate": "structured",
+    "pairings": "roast dishes",
+    "notes": "Example contract response",
+    "confidence": 0.9,
+    "warnings": []
+  },
+  "quota": {
+    "limit": 100,
+    "used": 4,
+    "remaining": 96,
+    "periodStart": "2026-08-01T00:00:00Z",
+    "periodEnd": "2026-09-01T00:00:00Z"
+  }
+}

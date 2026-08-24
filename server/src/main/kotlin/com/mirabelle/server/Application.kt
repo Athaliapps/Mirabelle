@@ -112,6 +112,7 @@ fun Application.module() {
             authRoutes(authService)
             route("") {
                 intercept(ApplicationCallPipeline.Plugins) {
+                    if (authService.isPublic(call)) return@intercept
                     if (authService.authenticate(call) == null) {
                         authService.respondUnauthenticated(call)
                         finish()

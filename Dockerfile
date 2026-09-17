@@ -29,6 +29,9 @@ RUN ./gradlew :server:shadowJar :composeApp:wasmJsBrowserDistribution --no-daemo
 
 FROM eclipse-temurin:21-jre-alpine
 
+# Include patched runtime libraries even when the base-image tag has not been rebuilt yet.
+RUN apk upgrade --no-cache
+
 ARG MIRABELLE_BUILD_VERSION
 
 WORKDIR /app

@@ -46,6 +46,9 @@ fun localProperty(name: String): String? =
         }
 
 dependencies {
+    // Align transitive server/image libraries with the reviewed security patches.
+    implementation(platform(libs.netty.bom))
+    implementation(platform(libs.jackson.bom))
     implementation(projects.shared)
 
     implementation(libs.ktor.server.core)

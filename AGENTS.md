@@ -11,6 +11,7 @@ Mirabelle is a **Kotlin Multiplatform** recipe, wine-cellar, dinner-planning, an
 ```
 mirabelle/
 ├── :composeApp   — Compose Multiplatform UI (Android · iOS · Wasm)
+├── :brandTokens  — Framework-free design values and a versioned CSS/font/icon export
 ├── :androidApp   — Android application shell
 ├── :shared       — DTOs, repositories, Ktor client implementations, use cases
 └── :server       — Ktor/Netty REST API, Exposed/SQLite persistence, server-only integrations
@@ -88,7 +89,7 @@ compilation.
 Production verification gate matching CI:
 
 ```bash
-./gradlew spotlessCheck :shared:jvmTest :server:test :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :androidApp:assembleDebug --no-daemon
+./gradlew spotlessCheck :brandTokens:jvmTest :brandTokens:exportBrandAssets :shared:jvmTest :server:test :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :androidApp:assembleDebug --no-daemon
 docker build --tag mirabelle:local-verify .
 ```
 
@@ -361,7 +362,11 @@ Wine-specific notes:
 
 ## Design System
 
-All design tokens are in [composeApp/.../theme/Color.kt](composeApp/src/commonMain/kotlin/com/mirabelle/app/theme/Color.kt) and [Type.kt](composeApp/src/commonMain/kotlin/com/mirabelle/app/theme/Type.kt).
+Canonical design values are in `brandTokens/src/commonMain/kotlin/com/mirabelle/brand/BrandTokens.kt`.
+The existing [Color.kt](composeApp/src/commonMain/kotlin/com/mirabelle/app/theme/Color.kt),
+[Type.kt](composeApp/src/commonMain/kotlin/com/mirabelle/app/theme/Type.kt), and `UiTokens.kt` remain
+the Compose adapters. See [docs/brand-assets.md](docs/brand-assets.md) for the versioned presentation
+asset export used by Mirabelle Cloud; it contains no application source or Compose executable.
 
 **Key colors:**
 - `Background` — `#F3ECE0` (warm linen page)

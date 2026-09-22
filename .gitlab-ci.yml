@@ -22,8 +22,12 @@ verify:
       - .gradle-ci/caches/
       - .gradle-ci/wrapper/
   script:
+    # The verify job exports an unmodified checkout; avoid Git ownership/access
+    # checks inside the build image by supplying provenance from the runner.
     - >-
       ./gradlew
+      "-Pmirabelle.brand.sourceRevision=${CI_COMMIT_SHA}"
+      -Pmirabelle.brand.sourceDirty=false
       spotlessCheck
       :brandTokens:jvmTest
       :brandTokens:exportBrandAssets

@@ -25,4 +25,6 @@ include(":composeApp")
 
 include(":shared")
 
+include(":brandTokens")
+
 include(":server")

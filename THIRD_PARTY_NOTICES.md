@@ -12,6 +12,9 @@ Mirabelle bundles DM Sans font files in
 DM Sans is distributed by Google Fonts under the SIL Open Font License 1.1.
 See: https://fonts.google.com/specimen/DM+Sans
 
+The full license is included in `brandTokens/licenses/DM-Sans-OFL.txt` and in the versioned brand
+asset export consumed by Mirabelle Cloud.
+
 Bundled files:
 
 - `composeApp/src/commonMain/composeResources/font/dm_sans_bold.ttf`

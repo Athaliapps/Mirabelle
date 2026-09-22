@@ -1,57 +1,58 @@
 package com.mirabelle.app.theme
 
 import androidx.compose.ui.graphics.Color
+import com.mirabelle.brand.BrandColor
 
 // Backgrounds
-val Background = Color(0xFFF3ECE0) // page
-val CardBackground = Color(0xFFFDFBF8) // cards
-val CreamBackground = Color(0xFFFAF6F0) // cream panels
+val Background = Color(BrandColor.Background.argb) // page
+val CardBackground = Color(BrandColor.CardBackground.argb) // cards
+val CreamBackground = Color(BrandColor.CreamBackground.argb) // cream panels
 
 // Ink
-val InkPrimary = Color(0xFF2A2420)
-val InkSecondary = Color(0xFF6B5F56)
-val InkTertiary = Color(0xFFA89890)
+val InkPrimary = Color(BrandColor.InkPrimary.argb)
+val InkSecondary = Color(BrandColor.InkSecondary.argb)
+val InkTertiary = Color(BrandColor.InkTertiary.argb)
 
 // Accent
-val Accent = Color(0xFFC1613A) // terracotta
-val AccentLight = Color(0xFFF7EDE7)
-val AccentDark = Color(0xFF9E4A28)
+val Accent = Color(BrandColor.Accent.argb) // terracotta
+val AccentLight = Color(BrandColor.AccentLight.argb)
+val AccentDark = Color(BrandColor.AccentDark.argb)
 
 // Sidebar
-val SidebarBg = Color(0xFF231F1B)
-val SidebarText = Color(0xFFE8DFD4)
-val SidebarDim = Color(0xFF9A8E84)
+val SidebarBg = Color(BrandColor.SidebarBg.argb)
+val SidebarText = Color(BrandColor.SidebarText.argb)
+val SidebarDim = Color(BrandColor.SidebarDim.argb)
 
 // Functional
-val BorderRule = Color(0xFFE0D6CA)
-val GreenCheck = Color(0xFF4A7C5A)
-val AmberStar = Color(0xFFB8860B)
-val WineRed = Color(0xFF7A1818)
-val DangerRed = Color(0xFF8F2D2D)
+val BorderRule = Color(BrandColor.BorderRule.argb)
+val GreenCheck = Color(BrandColor.GreenCheck.argb)
+val AmberStar = Color(BrandColor.AmberStar.argb)
+val WineRed = Color(BrandColor.WineRed.argb)
+val DangerRed = Color(BrandColor.DangerRed.argb)
 
 // Domain accents
-val RoseDisplay = Color(0xFFD85C94)
-val ShoppingDarkPanel = Color(0xFF2A1F24)
-val ShoppingDarkBorder = Color(0xFF6A4A44)
-val RecipePlaceholderTerracotta = Color(0xFFC1613A)
-val RecipePlaceholderHerb = Color(0xFF7A8439)
-val RecipePlaceholderYolk = Color(0xFFF7D16D)
+val RoseDisplay = Color(BrandColor.RoseDisplay.argb)
+val ShoppingDarkPanel = Color(BrandColor.ShoppingDarkPanel.argb)
+val ShoppingDarkBorder = Color(BrandColor.ShoppingDarkBorder.argb)
+val RecipePlaceholderTerracotta = Color(BrandColor.RecipePlaceholderTerracotta.argb)
+val RecipePlaceholderHerb = Color(BrandColor.RecipePlaceholderHerb.argb)
+val RecipePlaceholderYolk = Color(BrandColor.RecipePlaceholderYolk.argb)
 
 // Wine detail cellar palette
-val CellarSurface = Color(0xFF331D20)
-val CellarPanel = Color(0xFF3E252A)
-val CellarBorder = Color(0xFF67434B)
-val CellarText = Color(0xFFFFF4DF)
-val CellarMuted = Color(0xFFD9BBA2)
+val CellarSurface = Color(BrandColor.CellarSurface.argb)
+val CellarPanel = Color(BrandColor.CellarPanel.argb)
+val CellarBorder = Color(BrandColor.CellarBorder.argb)
+val CellarText = Color(BrandColor.CellarText.argb)
+val CellarMuted = Color(BrandColor.CellarMuted.argb)
 
 // Drink categories
-val WhiskeyColor = Color(0xFFB86B2F)
-val RumColor = Color(0xFF8B4A2B)
-val GinColor = Color(0xFF4F8F7B)
-val TequilaColor = Color(0xFF6E8F3D)
-val BrandyColor = Color(0xFFA95538)
-val LiqueurColor = Color(0xFFB05A8C)
-val CocktailColor = Color(0xFFC1613A)
-val BeerColor = Color(0xFFC79732)
-val CiderColor = Color(0xFF9B8C35)
-val NonAlcoholicDrinkColor = Color(0xFF4F7D9D)
+val WhiskeyColor = Color(BrandColor.WhiskeyColor.argb)
+val RumColor = Color(BrandColor.RumColor.argb)
+val GinColor = Color(BrandColor.GinColor.argb)
+val TequilaColor = Color(BrandColor.TequilaColor.argb)
+val BrandyColor = Color(BrandColor.BrandyColor.argb)
+val LiqueurColor = Color(BrandColor.LiqueurColor.argb)
+val CocktailColor = Color(BrandColor.CocktailColor.argb)
+val BeerColor = Color(BrandColor.BeerColor.argb)
+val CiderColor = Color(BrandColor.CiderColor.argb)
+val NonAlcoholicDrinkColor = Color(BrandColor.NonAlcoholicDrinkColor.argb)

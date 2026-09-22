@@ -14,16 +14,18 @@ COPY --chown=gradle:gradle build.gradle.kts settings.gradle.kts gradle.propertie
 # settings.gradle.kts includes :androidApp, but the production image only builds server/web
 # artifacts. Keep an empty project directory so Gradle can configure the included project
 # without requiring the Android SDK in this Docker build stage.
-RUN mkdir -p shared server composeApp androidApp
+RUN mkdir -p shared server composeApp androidApp brandTokens
 COPY --chown=gradle:gradle shared/build.gradle.kts shared/build.gradle.kts
 COPY --chown=gradle:gradle server/build.gradle.kts server/build.gradle.kts
 COPY --chown=gradle:gradle composeApp/build.gradle.kts composeApp/build.gradle.kts
+COPY --chown=gradle:gradle brandTokens/build.gradle.kts brandTokens/build.gradle.kts
 
 RUN ./gradlew dependencies --no-daemon || true
 
 COPY --chown=gradle:gradle shared/src shared/src
 COPY --chown=gradle:gradle server/src server/src
 COPY --chown=gradle:gradle composeApp/src composeApp/src
+COPY --chown=gradle:gradle brandTokens/src brandTokens/src
 
 RUN ./gradlew :server:shadowJar :composeApp:wasmJsBrowserDistribution --no-daemon
 

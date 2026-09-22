@@ -25,6 +25,8 @@ verify:
     - >-
       ./gradlew
       spotlessCheck
+      :brandTokens:jvmTest
+      :brandTokens:exportBrandAssets
       :shared:jvmTest
       :server:test
       :composeApp:compileKotlinMetadata

@@ -1,30 +1,33 @@
 package com.mirabelle.app.theme
 
 import androidx.compose.ui.unit.dp
+import com.mirabelle.brand.BrandRadius
+import com.mirabelle.brand.BrandSize
+import com.mirabelle.brand.BrandSpacing
 
 object MirabelleSpacing {
-    val xs = 4.dp
-    val sm = 8.dp
-    val md = 12.dp
-    val lg = 16.dp
-    val xl = 20.dp
-    val xxl = 28.dp
+    val xs = BrandSpacing.Xs.value.dp
+    val sm = BrandSpacing.Sm.value.dp
+    val md = BrandSpacing.Md.value.dp
+    val lg = BrandSpacing.Lg.value.dp
+    val xl = BrandSpacing.Xl.value.dp
+    val xxl = BrandSpacing.Xxl.value.dp
 }
 
 object MirabelleRadius {
-    val sm = 8.dp
-    val md = 12.dp
-    val pill = 999.dp
-    val field = 16.dp
-    val card = 18.dp
-    val panelCompact = 22.dp
-    val panel = 26.dp
-    val heroCompact = 24.dp
-    val hero = 30.dp
+    val sm = BrandRadius.Sm.value.dp
+    val md = BrandRadius.Md.value.dp
+    val pill = BrandRadius.Pill.value.dp
+    val field = BrandRadius.Field.value.dp
+    val card = BrandRadius.Card.value.dp
+    val panelCompact = BrandRadius.PanelCompact.value.dp
+    val panel = BrandRadius.Panel.value.dp
+    val heroCompact = BrandRadius.HeroCompact.value.dp
+    val hero = BrandRadius.Hero.value.dp
 }
 
 object MirabelleSize {
-    val formActionMinHeight = 54.dp
-    val imageChipMinHeight = 42.dp
-    val formMaxWidth = 1040.dp
+    val formActionMinHeight = BrandSize.FormActionMinHeight.value.dp
+    val imageChipMinHeight = BrandSize.ImageChipMinHeight.value.dp
+    val formMaxWidth = BrandSize.FormMaxWidth.value.dp
 }

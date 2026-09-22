@@ -6,6 +6,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.mirabelle.brand.BrandFont
+import com.mirabelle.brand.BrandTextStyle
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.dm_sans_bold
 import mirabelle.composeapp.generated.resources.dm_sans_light
@@ -17,11 +19,11 @@ import org.jetbrains.compose.resources.Font
 @Composable
 fun dmSansFontFamily(): FontFamily =
     FontFamily(
-        Font(Res.font.dm_sans_light, FontWeight.Light),
-        Font(Res.font.dm_sans_regular, FontWeight.Normal),
-        Font(Res.font.dm_sans_medium, FontWeight.Medium),
-        Font(Res.font.dm_sans_semibold, FontWeight.SemiBold),
-        Font(Res.font.dm_sans_bold, FontWeight.Bold),
+        Font(Res.font.dm_sans_light, FontWeight(BrandFont.Light.weight)),
+        Font(Res.font.dm_sans_regular, FontWeight(BrandFont.Regular.weight)),
+        Font(Res.font.dm_sans_medium, FontWeight(BrandFont.Medium.weight)),
+        Font(Res.font.dm_sans_semibold, FontWeight(BrandFont.Semibold.weight)),
+        Font(Res.font.dm_sans_bold, FontWeight(BrandFont.Bold.weight)),
     )
 
 @Composable
@@ -32,49 +34,49 @@ fun mirabelleTypography(): Typography {
         displayLarge =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 32.sp,
-                lineHeight = 36.sp,
+                fontWeight = FontWeight(BrandTextStyle.DisplayLarge.fontWeight),
+                fontSize = BrandTextStyle.DisplayLarge.fontSize.sp,
+                lineHeight = BrandTextStyle.DisplayLarge.lineHeight.sp,
                 color = InkPrimary,
             ),
         headlineMedium =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
+                fontWeight = FontWeight(BrandTextStyle.HeadlineMedium.fontWeight),
+                fontSize = BrandTextStyle.HeadlineMedium.fontSize.sp,
+                lineHeight = BrandTextStyle.HeadlineMedium.lineHeight.sp,
                 color = InkPrimary,
             ),
         titleMedium =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontWeight = FontWeight(BrandTextStyle.TitleMedium.fontWeight),
+                fontSize = BrandTextStyle.TitleMedium.fontSize.sp,
+                lineHeight = BrandTextStyle.TitleMedium.lineHeight.sp,
                 color = InkPrimary,
             ),
         bodyLarge =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
+                fontWeight = FontWeight(BrandTextStyle.BodyLarge.fontWeight),
+                fontSize = BrandTextStyle.BodyLarge.fontSize.sp,
+                lineHeight = BrandTextStyle.BodyLarge.lineHeight.sp,
                 color = InkSecondary,
             ),
         bodyMedium =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
+                fontWeight = FontWeight(BrandTextStyle.BodyMedium.fontWeight),
+                fontSize = BrandTextStyle.BodyMedium.fontSize.sp,
+                lineHeight = BrandTextStyle.BodyMedium.lineHeight.sp,
                 color = InkSecondary,
             ),
         labelSmall =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontWeight = FontWeight(BrandTextStyle.LabelSmall.fontWeight),
+                fontSize = BrandTextStyle.LabelSmall.fontSize.sp,
+                lineHeight = BrandTextStyle.LabelSmall.lineHeight.sp,
                 color = InkTertiary,
             ),
     )

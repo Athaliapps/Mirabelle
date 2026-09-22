@@ -29,6 +29,7 @@ kotlin {
         androidMain.dependencies { implementation(libs.ktor.client.okhttp) }
         iosMain.dependencies { implementation(libs.ktor.client.darwin) }
         jvmMain.dependencies { implementation(libs.ktor.client.okhttp) }
+        jvmTest.dependencies { implementation(libs.ktor.client.mock) }
         wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     }
 }

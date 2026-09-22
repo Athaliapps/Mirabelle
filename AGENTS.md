@@ -147,6 +147,9 @@ Platform-specific overrides (e.g., Android base URL → `http://10.0.2.2:8081`) 
 Android defaults to the emulator loopback URL. Physical-device local development can override the
 base URL with the `mirabelle.baseUrl` JVM system property.
 
+API configuration uses the distinct `ApiBaseUrl` type. Keep it separate from route `String`
+parameters so cold detail-screen navigation cannot override a repository URL.
+
 **ViewModel injection pattern:**
 ```kotlin
 // AppModule.kt
@@ -185,7 +188,7 @@ Follow this sequence — each step must compile before proceeding:
 - Add repository interface in `shared/.../repository/`
 - Add Ktor implementation in `shared/.../repository/` (implements the interface)
 - Add use case classes in `shared/.../usecase/`
-- Register in `SharedModule.kt`: `single<WineRepository> { KtorWineRepository(get(), get()) }`, `factory { GetWinesUseCase(get()) }`
+- Register in `SharedModule.kt`: `single<WineRepository> { KtorWineRepository(get(), get<ApiBaseUrl>().value) }`, `factory { GetWinesUseCase(get()) }`
 
 ### 3. ComposeApp layer
 - Add `UiState` sealed class in `composeApp/.../ui/wine/`

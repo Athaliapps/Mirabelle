@@ -81,21 +81,26 @@ import com.mirabelle.shared.usecase.UpdateUserSettingsUseCase
 import com.mirabelle.shared.usecase.UpdateWineUseCase
 import org.koin.dsl.module
 
+// Route parameters include Strings; keep application configuration a distinct type.
+internal data class ApiBaseUrl(val value: String)
+
 val sharedModule = module {
     single { provideHttpClient() }
-    single<String> { provideBaseUrl() }
+    single { ApiBaseUrl(provideBaseUrl()) }
 
-    // Repository - use get() to inject the String singleton, not getProperty()
-    single<AuthRepository> { KtorAuthRepository(get(), get()) }
-    single<RecipeRepository> { KtorRecipeRepository(get(), get()) }
-    single<WineRepository> { KtorWineRepository(get(), get()) }
-    single<DrinkRepository> { KtorDrinkRepository(get(), get()) }
-    single<CocktailRepository> { KtorCocktailRepository(get(), get()) }
-    single<ShoppingRepository> { KtorShoppingRepository(get(), get()) }
-    single<DinnerRepository> { KtorDinnerRepository(get(), get()) }
-    single<ArchiveRepository> { KtorArchiveRepository(get(), get()) }
-    single<CookingSessionRepository> { KtorCookingSessionRepository(get(), get()) }
-    single<UserSettingsRepository> { KtorUserSettingsRepository(get(), get()) }
+    // A detail-screen String parameter must never override the configured API URL.
+    single<AuthRepository> { KtorAuthRepository(get(), get<ApiBaseUrl>().value) }
+    single<RecipeRepository> { KtorRecipeRepository(get(), get<ApiBaseUrl>().value) }
+    single<WineRepository> { KtorWineRepository(get(), get<ApiBaseUrl>().value) }
+    single<DrinkRepository> { KtorDrinkRepository(get(), get<ApiBaseUrl>().value) }
+    single<CocktailRepository> { KtorCocktailRepository(get(), get<ApiBaseUrl>().value) }
+    single<ShoppingRepository> { KtorShoppingRepository(get(), get<ApiBaseUrl>().value) }
+    single<DinnerRepository> { KtorDinnerRepository(get(), get<ApiBaseUrl>().value) }
+    single<ArchiveRepository> { KtorArchiveRepository(get(), get<ApiBaseUrl>().value) }
+    single<CookingSessionRepository> {
+        KtorCookingSessionRepository(get(), get<ApiBaseUrl>().value)
+    }
+    single<UserSettingsRepository> { KtorUserSettingsRepository(get(), get<ApiBaseUrl>().value) }
 
     // Use cases
     factory { GetAuthSessionUseCase(get()) }

@@ -86,6 +86,12 @@ class AuthService(
             authenticated = user != null,
             subject = user?.subject,
             email = user?.email,
+            accountManagementUrl =
+                config.accountManagementUrl.takeIf {
+                    config.accountManagementEnabled &&
+                        user != null &&
+                        config.mode == ServerAuthMode.ExternalJwt
+                },
         )
     }
 

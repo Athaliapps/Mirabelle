@@ -14,6 +14,8 @@ data class ServerAuthConfig(
     val oidc: OidcAuthConfig? = null,
     val externalJwt: ExternalJwtAuthConfig? = null,
     val remoteAiGateway: RemoteAiGatewayConfig? = null,
+    val accountManagementEnabled: Boolean = false,
+    val accountManagementUrl: String? = null,
 ) {
     companion object {
         fun load(): ServerAuthConfig = load(ServerConfig::optional)
@@ -63,6 +65,12 @@ data class ServerAuthConfig(
             val remoteAiGateway = loadRemoteAiGateway(::optional)
             require(remoteAiGateway == null || mode == ServerAuthMode.ExternalJwt) {
                 "MIRABELLE_REMOTE_AI_GATEWAY_* requires MIRABELLE_AUTH_MODE=external-jwt"
+            }
+            val accountManagementEnabled =
+                configured("MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED", "false").toBooleanStrictOrNull()
+                    ?: error("MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED must be true or false")
+            require(!accountManagementEnabled || mode == ServerAuthMode.ExternalJwt) {
+                "MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED requires MIRABELLE_AUTH_MODE=external-jwt"
             }
 
             return when (mode) {
@@ -181,6 +189,14 @@ data class ServerAuthConfig(
                         sessionTtlSeconds = ttl,
                         cookieSecure = cookieSecure,
                         publicBaseUrl = baseUrl,
+                        accountManagementEnabled = accountManagementEnabled,
+                        accountManagementUrl =
+                            if (accountManagementEnabled) {
+                                requiredSecureHttpUrl(
+                                    "MIRABELLE_ACCOUNT_MANAGEMENT_URL",
+                                    ::optional,
+                                )
+                            } else null,
                         externalJwt =
                             ExternalJwtAuthConfig(
                                 tenantId = tenantId,

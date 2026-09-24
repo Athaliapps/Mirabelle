@@ -356,4 +356,6 @@ Forma JSON esperada:
         <item quantity="one">%1$s botella</item>
         <item quantity="other">%1$s botellas</item>
     </plurals>
+    <string name="action_manage_account">Gestionar mi cuenta</string>
+    <string name="settings_manage_account_hint">Suscripción, facturación y datos de la cuenta</string>
 </resources>

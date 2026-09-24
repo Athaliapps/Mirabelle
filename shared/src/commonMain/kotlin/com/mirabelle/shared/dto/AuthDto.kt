@@ -16,6 +16,7 @@ data class AuthSessionStatusDto(
     val authenticated: Boolean,
     val subject: String? = null,
     val email: String? = null,
+    val accountManagementUrl: String? = null,
 )
 
 @Serializable data class OidcNativeStartRequestDto(val returnTo: String? = null)

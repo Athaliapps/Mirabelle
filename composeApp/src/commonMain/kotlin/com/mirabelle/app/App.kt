@@ -60,6 +60,10 @@ fun App() {
             val authViewModel: AuthSessionViewModel = koinViewModel()
             val getUserSettings: GetUserSettingsUseCase = koinInject()
             val authState by authViewModel.state.collectAsState()
+            val onManageAccount =
+                com.mirabelle.app.platform.rememberAccountManagementAction(
+                    authState.accountManagementUrl
+                )
             var isLanguageReady by remember { mutableStateOf(false) }
 
             LaunchedEffect(authState.isLoading, authState.isAuthenticated) {
@@ -118,6 +122,7 @@ fun App() {
                     Row(Modifier.fillMaxSize()) {
                         MirabelleSidebar(
                             currentRoute = currentTopLevelRoute,
+                            onManageAccount = onManageAccount,
                             onTabSelected = { route ->
                                 // Replace stack with new top-level tab
                                 backStack.clear()
@@ -126,7 +131,11 @@ fun App() {
                         )
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                AppNavHost(backStack, onLogout = authViewModel::logout)
+                                AppNavHost(
+                                    backStack,
+                                    onLogout = authViewModel::logout,
+                                    onManageAccount = onManageAccount,
+                                )
                             }
                         }
                     }
@@ -134,7 +143,11 @@ fun App() {
                     // ── Mobile: content + bottom bar ──
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            AppNavHost(backStack, onLogout = authViewModel::logout)
+                            AppNavHost(
+                                backStack,
+                                onLogout = authViewModel::logout,
+                                onManageAccount = onManageAccount,
+                            )
                         }
                         MirabelleBottomBar(
                             currentRoute = currentTopLevelRoute,

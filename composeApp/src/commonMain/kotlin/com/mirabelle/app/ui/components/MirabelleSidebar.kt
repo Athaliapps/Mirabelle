@@ -18,6 +18,7 @@ import com.mirabelle.app.navigation.Route
 import com.mirabelle.app.navigation.TopLevelDestination
 import com.mirabelle.app.theme.*
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.action_manage_account
 import mirabelle.composeapp.generated.resources.app_name
 import mirabelle.composeapp.generated.resources.app_tagline
 import mirabelle.composeapp.generated.resources.mirabelle_icon
@@ -29,6 +30,7 @@ fun MirabelleSidebar(
     currentRoute: Route,
     onTabSelected: (Route) -> Unit,
     modifier: Modifier = Modifier,
+    onManageAccount: (() -> Unit)? = null,
 ) {
     Column(
         modifier =
@@ -86,6 +88,15 @@ fun MirabelleSidebar(
                 )
             }
             Spacer(Modifier.height(4.dp))
+        }
+        onManageAccount?.let { openAccount ->
+            Spacer(Modifier.weight(1f))
+            androidx.compose.material3.TextButton(
+                onClick = openAccount,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(Res.string.action_manage_account), color = SidebarText)
+            }
         }
     }
 }

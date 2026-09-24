@@ -177,3 +177,27 @@ The GitLab project must have its Container Registry enabled and an available Lin
 supports Docker-in-Docker. Registry credentials come from GitLab's predefined CI variables; no
 project-level registry password is required. The pipeline publishes images only. Production rollout,
 volume backup, and container replacement remain explicit deployment operations.
+
+
+### Hosted account management link
+
+This feature is off by default. Ordinary OSS installations do not need it.
+To opt in for an `external-jwt` deployment, configure both:
+
+```dotenv
+MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED=true
+MIRABELLE_ACCOUNT_MANAGEMENT_URL=https://accounts.example.org/account
+```
+
+Use your hosting service's account page; Mirabelle has no default account URL.
+Only authenticated external-JWT sessions receive this URL. It adds **Manage account**
+to the desktop sidebar and Settings on all supported platforms. HTTPS is required,
+except for loopback development URLs. Credentials and fragments in the URL are
+rejected. Setting the URL alone does not enable the action. Set the flag to `false`
+or omit it for deployments without a separate account portal.
+Enabling the flag without a URL, with an invalid URL, or outside `external-jwt` mode
+fails startup. Basic, OIDC and disabled-auth instances retain their existing interface.
+The field is optional in `/auth/session`, preserving compatibility with older servers.
+Both desktop and mobile use the session response, so one server configuration controls
+the feature across platforms without rebuilding the clients. Existing hosted instances
+must receive both environment variables when their runtime is upgraded.

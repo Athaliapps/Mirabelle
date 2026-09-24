@@ -422,4 +422,6 @@ Expected JSON shape:
     <string name="picker_wines_title">Choose wines</string>
     <string name="picker_drinks_title">Choose drinks</string>
     <string name="picker_no_results">No matches</string>
+    <string name="action_manage_account">Manage account</string>
+    <string name="settings_manage_account_hint">Subscription, billing and account details</string>
 </resources>

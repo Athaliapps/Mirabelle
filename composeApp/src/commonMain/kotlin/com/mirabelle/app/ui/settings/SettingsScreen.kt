@@ -64,6 +64,7 @@ import mirabelle.composeapp.generated.resources.action_cancel
 import mirabelle.composeapp.generated.resources.action_export_archive
 import mirabelle.composeapp.generated.resources.action_import_archive
 import mirabelle.composeapp.generated.resources.action_logout
+import mirabelle.composeapp.generated.resources.action_manage_account
 import mirabelle.composeapp.generated.resources.app_tagline
 import mirabelle.composeapp.generated.resources.app_version
 import mirabelle.composeapp.generated.resources.nav_settings
@@ -77,6 +78,7 @@ import mirabelle.composeapp.generated.resources.settings_import_mode_title
 import mirabelle.composeapp.generated.resources.settings_ingredients_hint
 import mirabelle.composeapp.generated.resources.settings_ingredients_title
 import mirabelle.composeapp.generated.resources.settings_language_title
+import mirabelle.composeapp.generated.resources.settings_manage_account_hint
 import mirabelle.composeapp.generated.resources.settings_measurement_tokens_hint
 import mirabelle.composeapp.generated.resources.settings_measurement_tokens_title
 import org.jetbrains.compose.resources.stringResource
@@ -87,6 +89,7 @@ fun SettingsScreen(
     onIngredientsClick: () -> Unit,
     onMeasurementTokensClick: () -> Unit,
     onLogout: () -> Unit,
+    onManageAccount: (() -> Unit)? = null,
     onDataChanged: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
@@ -130,6 +133,15 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 18.dp),
         ) {
             SettingsHeader(compact = compact)
+            onManageAccount?.let { openAccount ->
+                SettingsSection(compact = compact, tonal = false) {
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.action_manage_account),
+                        hint = stringResource(Res.string.settings_manage_account_hint),
+                        onClick = openAccount,
+                    )
+                }
+            }
             LanguageSection(
                 selectedLanguage = state.selectedLanguage,
                 onLanguageSelected = viewModel::selectLanguage,

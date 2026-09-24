@@ -41,6 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -214,8 +215,20 @@ class ExternalJwtAuthenticationTest {
     }
 
     @Test
-    fun externalSessionIsOptionalAndLocalLoginOperationsAreStableUnsupported() = testApplication {
-        val config = config()
+    fun externalSessionIsOptionalAndLocalLoginOperationsAreStableUnsupported() =
+        assertExternalSessionAccountManagement(enabled = true)
+
+    @Test
+    fun authenticatedExternalSessionOmitsAccountManagementWhenDisabled() =
+        assertExternalSessionAccountManagement(enabled = false)
+
+    private fun assertExternalSessionAccountManagement(enabled: Boolean) = testApplication {
+        val config =
+            config()
+                .copy(
+                    accountManagementEnabled = enabled,
+                    accountManagementUrl = "https://accounts.hosting.test/account",
+                )
         val authenticator = authenticator(FakeJwksClient(jwk(KeyId, keyPair)))
         val upstreamClient = HttpClient(OkHttp)
         val authService =
@@ -255,6 +268,19 @@ class ExternalJwtAuthenticationTest {
                 .jsonObject["authenticated"]!!
                 .jsonPrimitive
                 .boolean,
+        )
+        assertNull(
+            Json.parseToJsonElement(anonymousSession.bodyAsText())
+                .jsonObject["accountManagementUrl"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+        )
+        assertEquals(
+            if (enabled) "https://accounts.hosting.test/account" else null,
+            Json.parseToJsonElement(authenticatedSession.bodyAsText())
+                .jsonObject["accountManagementUrl"]
+                ?.jsonPrimitive
+                ?.contentOrNull,
         )
         assertEquals(HttpStatusCode.Conflict, login.status)
         assertEquals(

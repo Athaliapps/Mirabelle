@@ -35,7 +35,11 @@ import com.mirabelle.app.ui.wine.WineDetailScreen
 import com.mirabelle.app.ui.wine.WineFormScreen
 
 @Composable
-fun AppNavHost(backStack: NavBackStack<NavKey>, onLogout: () -> Unit) {
+fun AppNavHost(
+    backStack: NavBackStack<NavKey>,
+    onLogout: () -> Unit,
+    onManageAccount: (() -> Unit)? = null,
+) {
     var recipeListRefreshKey by remember { mutableIntStateOf(0) }
     var recipeDetailRefreshKey by remember { mutableIntStateOf(0) }
     var wineListRefreshKey by remember { mutableIntStateOf(0) }
@@ -104,6 +108,7 @@ fun AppNavHost(backStack: NavBackStack<NavKey>, onLogout: () -> Unit) {
                         onIngredientsClick = { backStack.add(Route.IngredientManagement) },
                         onMeasurementTokensClick = { backStack.add(Route.MeasurementTokens) },
                         onLogout = onLogout,
+                        onManageAccount = onManageAccount,
                         onDataChanged = {
                             recipeListRefreshKey++
                             recipeDetailRefreshKey++

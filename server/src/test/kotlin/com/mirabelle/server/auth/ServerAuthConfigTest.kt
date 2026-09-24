@@ -80,6 +80,70 @@ class ServerAuthConfigTest {
     }
 
     @Test
+    fun accountManagementIsOffByDefaultEvenWithAConfiguredUrl() {
+        val values =
+            externalJwtValues() +
+                ("MIRABELLE_ACCOUNT_MANAGEMENT_URL" to "https://accounts.hosting.test/account")
+        for (flag in listOf(null, "false")) {
+            val config =
+                ServerAuthConfig.load(
+                    (values +
+                        listOfNotNull(flag?.let { "MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED" to it })
+                            .toMap())::get
+                )
+            assertFalse(config.accountManagementEnabled)
+            assertEquals(null, config.accountManagementUrl)
+        }
+    }
+
+    @Test
+    fun accountManagementRequiresAnExplicitFlagAndSecureDestination() {
+        val enabled = externalJwtValues() + ("MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED" to "true")
+        assertFailsWith<IllegalStateException> { ServerAuthConfig.load(enabled::get) }
+        val valid =
+            enabled +
+                ("MIRABELLE_ACCOUNT_MANAGEMENT_URL" to "https://accounts.hosting.test/account")
+        val config = ServerAuthConfig.load(valid::get)
+        assertTrue(config.accountManagementEnabled)
+        assertEquals("https://accounts.hosting.test/account", config.accountManagementUrl)
+        for (url in
+            listOf(
+                "javascript:alert(1)",
+                "http://accounts.hosting.test/account",
+                "https://user@accounts.hosting.test/account",
+                "https://accounts.hosting.test/#fragment",
+            )) {
+            val values = enabled + ("MIRABELLE_ACCOUNT_MANAGEMENT_URL" to url)
+            assertFailsWith<IllegalArgumentException> { ServerAuthConfig.load(values::get) }
+        }
+        val local =
+            enabled + ("MIRABELLE_ACCOUNT_MANAGEMENT_URL" to "http://127.0.0.1:8084/account")
+        assertEquals(
+            "http://127.0.0.1:8084/account",
+            ServerAuthConfig.load(local::get).accountManagementUrl,
+        )
+    }
+
+    @Test
+    fun accountManagementRejectsInvalidFlagsAndNonHostedAuthModes() {
+        val typo = externalJwtValues() + ("MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED" to "yes")
+        assertFailsWith<IllegalStateException> { ServerAuthConfig.load(typo::get) }
+        for (mode in listOf("basic", "oidc", "disabled")) {
+            val values =
+                mapOf(
+                    "MIRABELLE_AUTH_MODE" to mode,
+                    "MIRABELLE_AUTH_ALLOW_DISABLED" to "true",
+                    "MIRABELLE_AUTH_SESSION_SECRET" to "session-secret-at-least-32-characters",
+                    "MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED" to "true",
+                    "MIRABELLE_ACCOUNT_MANAGEMENT_URL" to "https://accounts.hosting.test/account",
+                )
+            val error =
+                assertFailsWith<IllegalArgumentException> { ServerAuthConfig.load(values::get) }
+            assertTrue(error.message.orEmpty().contains("MIRABELLE_ACCOUNT_MANAGEMENT_ENABLED"))
+        }
+    }
+
+    @Test
     fun externalJwtRequiresEveryHostingValue() {
         val values =
             externalJwtValues().toMutableMap().apply { remove("MIRABELLE_EXTERNAL_JWT_TENANT_ID") }

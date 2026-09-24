@@ -25,6 +25,7 @@ data class AuthSessionUiState(
     val password: String = "",
     val pendingOidcState: String? = null,
     val authorizationUrlToOpen: String? = null,
+    val accountManagementUrl: String? = null,
     val error: String? = null,
 )
 
@@ -61,6 +62,7 @@ class AuthSessionViewModel(
                             isBusy = false,
                             isAuthenticated = status.authenticated,
                             mode = status.mode,
+                            accountManagementUrl = status.accountManagementUrl,
                             error = null,
                         )
                     }
@@ -75,6 +77,7 @@ class AuthSessionViewModel(
                             isLoading = false,
                             isBusy = false,
                             isAuthenticated = false,
+                            accountManagementUrl = null,
                             error = error.message ?: "Could not check session",
                         )
                     }
@@ -104,6 +107,7 @@ class AuthSessionViewModel(
                             isBusy = false,
                             isAuthenticated = status.authenticated,
                             mode = status.mode,
+                            accountManagementUrl = status.accountManagementUrl,
                             password = if (status.authenticated) "" else it.password,
                             error = if (status.authenticated) null else "Invalid credentials.",
                         )
@@ -114,6 +118,7 @@ class AuthSessionViewModel(
                         it.copy(
                             isBusy = false,
                             isAuthenticated = false,
+                            accountManagementUrl = null,
                             error = error.message ?: "Could not sign in.",
                         )
                     }
@@ -182,6 +187,7 @@ class AuthSessionViewModel(
                     isLoading = false,
                     isBusy = false,
                     isAuthenticated = false,
+                    accountManagementUrl = null,
                     password = "",
                     pendingOidcState = null,
                     authorizationUrlToOpen = null,

@@ -10,6 +10,7 @@ import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.auth.HttpAuthHeader
+import io.ktor.http.isSuccess
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
@@ -54,10 +55,12 @@ interface ExternalJwksClient {
 }
 
 class HttpExternalJwksClient(private val httpClient: HttpClient) : ExternalJwksClient {
-    override suspend fun fetch(url: String): JsonWebKeySetDto =
-        httpClient
-            .get(url) { timeout { requestTimeoutMillis = JWKS_REQUEST_TIMEOUT_MILLIS } }
-            .body()
+    override suspend fun fetch(url: String): JsonWebKeySetDto {
+        val response =
+            httpClient.get(url) { timeout { requestTimeoutMillis = JWKS_REQUEST_TIMEOUT_MILLIS } }
+        if (!response.status.isSuccess()) throw JwksHttpFailure(response.status.value)
+        return response.body()
+    }
 }
 
 class ExternalJwtAuthenticator(
@@ -68,6 +71,7 @@ class ExternalJwtAuthenticator(
     private val refreshMutex = Mutex()
     @Volatile private var cache: CachedEcKeys? = null
     @Volatile private var lastUnknownKeyRefreshAt = Long.MIN_VALUE
+    private val diagnostics = JwksRefreshDiagnostics(clock)
 
     fun credentialHeader(call: ApplicationCall): HttpAuthHeader? =
         externalCredentialHeader(call, config.publicBaseUrl, config.externalJwt?.originCredential)
@@ -170,10 +174,27 @@ class ExternalJwtAuthenticator(
                 lastUnknownKeyRefreshAt = now
             }
             val external = config.externalJwt ?: return@withLock null
+            val started = System.nanoTime()
+            fun elapsedMillis() = (System.nanoTime() - started) / 1_000_000
             val keys =
-                runCatching { jwksClient.fetch(external.jwksUrl).validEs256Keys() }.getOrNull()
-                    ?: return@withLock cache?.takeIf { it.expiresAt > now }
-            if (keys.isEmpty()) return@withLock cache?.takeIf { it.expiresAt > now }
+                runCatching { jwksClient.fetch(external.jwksUrl).validEs256Keys() }
+                    .getOrElse {
+                        diagnostics.failed(
+                            it,
+                            elapsedMillis(),
+                            cache?.expiresAt?.let { it > now } == true,
+                        )
+                        return@withLock cache?.takeIf { it.expiresAt > now }
+                    }
+            if (keys.isEmpty()) {
+                diagnostics.failed(
+                    null,
+                    elapsedMillis(),
+                    cache?.expiresAt?.let { it > now } == true,
+                )
+                return@withLock cache?.takeIf { it.expiresAt > now }
+            }
+            diagnostics.recovered(elapsedMillis(), keys.size)
             CachedEcKeys(keys = keys, expiresAt = now + JWKS_CACHE_SECONDS).also { cache = it }
         }
 

@@ -27,6 +27,17 @@ different issuer, audience, tenant, algorithm, invalid lifetime, or unknown key 
 keys are cached for five minutes; an unknown key triggers one bounded refresh so rotations can
 converge without turning the endpoint into an amplification path.
 
+Signing-key refresh failures emit `event=jwks_refresh_failed` with a fixed category (`http`,
+`timeout`, `tls`, `dns`, `network`, `invalid_payload`, `no_usable_keys`, `cancelled`, or `unexpected`),
+numeric HTTP status when available, fetch/validation duration, usable-cache flag and suppressed
+failure count. Warnings are limited to one per 30 seconds per authenticator; a successful refresh
+after a logged failure emits `event=jwks_refresh_recovered`. Normal successful refreshes stay quiet.
+Logs exclude URLs, key/token identifiers, credentials, response bodies, exception messages and stack
+traces. HTTP failures cannot supply trusted keys, even if their body contains valid key JSON.
+Existing key expiry and unknown-key refresh limits remain enforced; expired keys are not accepted.
+Capture these events with the machine ID and suspension timing when investigating intermittent
+readiness failures. Logging identifies the failure category; it does not itself fix network failures.
+
 The origin credential is required on every externally authenticated request. It prevents direct
 origin access from bypassing the trusted proxy. Browser cookies are accepted only when no conflicting
 Bearer token is present; unsafe cookie-authenticated requests must also have an `Origin` matching

@@ -1,11 +1,17 @@
 package com.mirabelle.server.auth
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.mirabelle.server.plugins.configureSerialization
 import com.mirabelle.server.routes.externalAuthRoutes
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.cookie
 import io.ktor.client.request.get
@@ -15,6 +21,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.auth.HttpAuthHeader
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respondText
@@ -33,8 +41,10 @@ import java.util.Date
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -44,6 +54,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.slf4j.LoggerFactory
 
 class ExternalJwtAuthenticationTest {
     private val keyPair = ecKeyPair()
@@ -306,6 +317,98 @@ class ExternalJwtAuthenticationTest {
 
         assertNotNull(authenticator.verifier(rotated))
         assertEquals(2, client.fetchCount.get())
+    }
+
+    @Test
+    fun refreshDiagnosticsAreBoundedSanitizedAndRecoverWithoutAcceptingExpiredKeys() = runBlocking {
+        var clock = now
+        var mode = "http"
+        val sensitive = "DO_NOT_LOG_provider_body_or_credentials"
+        val logger = LoggerFactory.getLogger(ExternalJwtAuthenticator::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        val http =
+            HttpClient(
+                MockEngine {
+                    when (mode) {
+                        "tls" -> throw javax.net.ssl.SSLException(sensitive)
+                        "dns" -> throw java.net.UnknownHostException(sensitive)
+                        "timeout" -> throw java.net.SocketTimeoutException(sensitive)
+                        "network" -> throw java.io.IOException(sensitive)
+                    }
+                    respond(
+                        when (mode) {
+                            "malformed" -> sensitive
+                            "empty" -> "{\"keys\":[]}"
+                            else ->
+                                Json.encodeToString(
+                                    JsonWebKeySetDto.serializer(),
+                                    jwk(KeyId, keyPair),
+                                )
+                        },
+                        if (mode == "http") HttpStatusCode.ServiceUnavailable
+                        else HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            ) {
+                install(ContentNegotiation) { json() }
+            }
+        try {
+            val auth = ExternalJwtAuthenticator(config(), HttpExternalJwksClient(http)) { clock }
+            val header = HttpAuthHeader.Single("Bearer", token())
+            // Even a valid key body from a failed HTTP response must not establish trust.
+            repeat(3) { assertFalse(auth.readiness()) }
+            assertEquals(1, appender.list.count { it.level.toString() == "WARN" })
+            assertTrue(
+                appender.list.single().formattedMessage.contains("category=http http_status=503")
+            )
+
+            mode = "good"
+            assertTrue(auth.readiness())
+            assertNotNull(auth.verifier(header))
+            assertTrue(appender.list.last().formattedMessage.contains("jwks_refresh_recovered"))
+            assertTrue(appender.list.last().formattedMessage.contains("suppressed=2"))
+
+            // An unknown-key refresh failure preserves only still-valid cached keys.
+            clock += 31
+            mode = "http"
+            assertNull(auth.verifier(HttpAuthHeader.Single("Bearer", token(keyId = RotatedKeyId))))
+            assertTrue(appender.list.last().formattedMessage.contains("cache_usable=true"))
+            assertNotNull(auth.verifier(header))
+
+            clock += 301
+            for ((failure, category) in
+                listOf(
+                    "malformed" to "invalid_payload",
+                    "tls" to "tls",
+                    "dns" to "dns",
+                    "timeout" to "timeout",
+                    "network" to "network",
+                    "empty" to "no_usable_keys",
+                )) {
+                mode = failure
+                clock += 31
+                assertFalse(auth.readiness())
+                assertTrue(appender.list.last().formattedMessage.contains("category=$category"))
+                assertTrue(appender.list.last().formattedMessage.contains("cache_usable=false"))
+                assertNull(auth.verifier(header))
+            }
+            mode = "good"
+            assertTrue(auth.readiness())
+            assertNotNull(auth.verifier(header))
+            assertTrue(appender.list.last().formattedMessage.contains("jwks_refresh_recovered"))
+            val messages = appender.list.joinToString("\n") { it.formattedMessage }
+            assertFalse(messages.contains(sensitive))
+            assertFalse(messages.contains("https://"))
+            assertFalse(messages.contains(OriginCredential))
+            assertFalse(messages.contains(token()))
+            assertTrue(appender.list.all { it.throwableProxy == null })
+        } finally {
+            http.close()
+            logger.detachAppender(appender)
+            appender.stop()
+        }
     }
 
     @Test

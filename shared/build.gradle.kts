@@ -15,7 +15,13 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
     wasmJs { browser() }
-    jvm() // server depends on :shared via JVM target
+    // Only the server JVM target follows the production JRE; Android stays independent.
+    jvm {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+            freeCompilerArgs.add("-Xjdk-release=21")
+        }
+    }
 
     sourceSets {
         commonMain.dependencies {
@@ -33,3 +39,12 @@ kotlin {
         wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     }
 }
+
+tasks
+    .withType<JavaCompile>()
+    .matching { name.startsWith("compileJvm") }
+    .configureEach {
+        sourceCompatibility = "21"
+        targetCompatibility = "21"
+        options.release.set(21)
+    }

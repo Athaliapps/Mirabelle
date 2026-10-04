@@ -29,12 +29,12 @@ COPY --chown=gradle:gradle brandTokens/src brandTokens/src
 
 RUN ./gradlew :server:shadowJar :composeApp:wasmJsBrowserDistribution --no-daemon
 
-FROM eclipse-temurin:21-jre-alpine
-
-# Include patched runtime libraries even when the base-image tag has not been rebuilt yet.
-RUN apk upgrade --no-cache
+FROM eclipse-temurin:21-jre-alpine AS runtime
 
 ARG MIRABELLE_BUILD_VERSION
+# A new release version invalidates this layer; security rebuilds should also use
+# --no-cache-filter runtime so apk --no-cache cannot be confused with Docker's cache.
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 

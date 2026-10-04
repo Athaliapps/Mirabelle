@@ -104,8 +104,20 @@ The Docker image builds:
 Build:
 
 ```shell
-docker build --tag mirabelle .
+docker buildx build --pull --no-cache-filter runtime --load \
+  --build-arg MIRABELLE_BUILD_VERSION=0.2-security-review --tag mirabelle .
 ```
+
+The server and `:shared` JVM target explicitly emit Java 21 bytecode and restrict JDK API use
+to Java 21, including when local Gradle runs on a newer JDK. Android and native targets keep their
+own settings. Temporary Gradle init scripts are no longer needed for release JARs.
+
+`apk --no-cache` disables Alpine's package cache, not Docker's layer cache. Use the runtime-stage
+cache bypass above for security rebuilds; a fresh release version also invalidates that stage's
+package-upgrade layer. Scan the resulting immutable image before promotion. Updating only the JAR
+on an older image retains its vulnerable OS packages unless `apk upgrade --no-cache` is rerun.
+A dependency-only patch needs a combined authentication/container check and image rescan; reuse
+existing recovery evidence unless recovery code changes or a relevant regression appears.
 
 Run with Compose:
 

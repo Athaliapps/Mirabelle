@@ -11,6 +11,21 @@ plugins {
     application
 }
 
+// Match the production JRE even when Gradle itself runs on a newer JDK.
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        freeCompilerArgs.add("-Xjdk-release=21")
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(21) }
+
 application { mainClass.set("com.mirabelle.server.ApplicationKt") }
 
 version = providers.gradleProperty("mirabelle.version").get()

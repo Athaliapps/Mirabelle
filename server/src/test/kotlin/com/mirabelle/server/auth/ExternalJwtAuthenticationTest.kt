@@ -426,6 +426,64 @@ class ExternalJwtAuthenticationTest {
     }
 
     @Test
+    fun signingKeyOutagesAreRetryablePerRequestWithoutGrantingAccess() = testApplication {
+        var currentTime = now
+        var unavailable = true
+        val source =
+            object : ExternalJwksClient {
+                override suspend fun fetch(url: String): JsonWebKeySetDto {
+                    if (unavailable)
+                        throw java.net.SocketTimeoutException("private upstream detail")
+                    return jwk(KeyId, keyPair)
+                }
+            }
+        val authenticator = ExternalJwtAuthenticator(config(), source) { currentTime }
+        application { testExternalAuth(authenticator) }
+        val valid = token()
+        suspend fun request(value: String = valid, origin: String = OriginCredential) =
+            client.get("/protected") {
+                originCredential(origin)
+                header(HttpHeaders.Authorization, "Bearer $value")
+            }
+        fun assertUnavailable(response: io.ktor.client.statement.HttpResponse) {
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertEquals("10", response.headers[HttpHeaders.RetryAfter])
+        }
+
+        val cold = request()
+        assertUnavailable(cold)
+        assertEquals(
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                "{\"error\":\"authentication_unavailable\"}"
+            ),
+            kotlinx.serialization.json.Json.parseToJsonElement(cold.bodyAsText()),
+        )
+        // The previous request's outage cannot turn missing/invalid credentials into an outage.
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/protected").status)
+        assertEquals(HttpStatusCode.Unauthorized, request("not-a-jwt").status)
+        assertEquals(HttpStatusCode.Unauthorized, request(origin = "wrong-origin").status)
+
+        unavailable = false
+        assertEquals(HttpStatusCode.OK, request().status)
+        assertEquals(
+            HttpStatusCode.Unauthorized,
+            request(token(signingKey = rotatedKeyPair)).status,
+        )
+        assertEquals(HttpStatusCode.Unauthorized, request(token(tenantId = OtherTenantId)).status)
+        // A failed rotation lookup does not poison usable cached keys for other requests.
+        unavailable = true
+        val unknown = token(keyId = RotatedKeyId, signingKey = rotatedKeyPair)
+        assertUnavailable(request(unknown))
+        assertUnavailable(request(unknown)) // cooldown preserves the unavailable classification
+        assertEquals(HttpStatusCode.OK, request().status)
+        currentTime += 301
+        assertUnavailable(request()) // expired keys are never accepted during the outage
+        unavailable = false
+        assertEquals(HttpStatusCode.OK, request().status)
+        assertEquals(HttpStatusCode.Unauthorized, request(unknown).status)
+    }
+
+    @Test
     fun concurrentColdRequestsShareOneJwksFetch() = runBlocking {
         val client = FakeJwksClient(jwk(KeyId, keyPair), delayMillis = 25)
         val authenticator = authenticator(client)

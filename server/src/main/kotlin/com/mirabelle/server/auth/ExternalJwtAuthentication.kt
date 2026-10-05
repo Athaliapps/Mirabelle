@@ -2,6 +2,7 @@ package com.mirabelle.server.auth
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
+import com.auth0.jwt.exceptions.JWTVerificationException
 import com.auth0.jwt.interfaces.JWTVerifier
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -9,14 +10,17 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.auth.HttpAuthHeader
 import io.ktor.http.isSuccess
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.AuthenticationContext
+import io.ktor.server.auth.AuthenticationFailedCause
+import io.ktor.server.auth.AuthenticationProvider
 import io.ktor.server.auth.jwt.JWTCredential
-import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.request.httpMethod
 import io.ktor.server.response.respond
 import java.math.BigInteger
@@ -28,6 +32,7 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -72,11 +77,12 @@ class ExternalJwtAuthenticator(
     @Volatile private var cache: CachedEcKeys? = null
     @Volatile private var lastUnknownKeyRefreshAt = Long.MIN_VALUE
     private val diagnostics = JwksRefreshDiagnostics(clock)
+    private var unknownKeyRefreshUnavailable = false
 
     fun credentialHeader(call: ApplicationCall): HttpAuthHeader? =
         externalCredentialHeader(call, config.publicBaseUrl, config.externalJwt?.originCredential)
 
-    suspend fun verifier(header: HttpAuthHeader): JWTVerifier? =
+    suspend fun verifier(header: HttpAuthHeader, onUnavailable: () -> Unit = {}): JWTVerifier? =
         runCatching {
                 val external = config.externalJwt ?: return null
                 val token = header.bearerBlob() ?: return null
@@ -98,6 +104,10 @@ class ExternalJwtAuthenticator(
                     .withClaimPresence("exp")
                     .withClaimPresence("entitlement_version")
                     .build()
+            }
+            .onFailure {
+                if (it is CancellationException) throw it
+                if (it is SigningKeysUnavailable) onUnavailable()
             }
             .getOrNull()
 
@@ -134,7 +144,11 @@ class ExternalJwtAuthenticator(
         if (config.mode != ServerAuthMode.ExternalJwt) {
             true
         } else {
-            refresh(force = false)?.keys?.isNotEmpty() == true
+            try {
+                refresh(force = false)?.keys?.isNotEmpty() == true
+            } catch (_: SigningKeysUnavailable) {
+                false
+            }
         }
 
     private suspend fun signingKey(keyId: String): ECPublicKey? {
@@ -169,6 +183,7 @@ class ExternalJwtAuthenticator(
                         return@withLock it
                     }
                 if (lastUnknownKeyRefreshAt > now - UNKNOWN_KEY_REFRESH_COOLDOWN_SECONDS) {
+                    if (unknownKeyRefreshUnavailable) throw SigningKeysUnavailable()
                     return@withLock cache?.takeIf { it.expiresAt > now }
                 }
                 lastUnknownKeyRefreshAt = now
@@ -179,12 +194,14 @@ class ExternalJwtAuthenticator(
             val keys =
                 runCatching { jwksClient.fetch(external.jwksUrl).validEs256Keys() }
                     .getOrElse {
+                        if (it is CancellationException) throw it
                         diagnostics.failed(
                             it,
                             elapsedMillis(),
                             cache?.expiresAt?.let { it > now } == true,
                         )
-                        return@withLock cache?.takeIf { it.expiresAt > now }
+                        if (force) unknownKeyRefreshUnavailable = true
+                        throw SigningKeysUnavailable()
                     }
             if (keys.isEmpty()) {
                 diagnostics.failed(
@@ -192,8 +209,10 @@ class ExternalJwtAuthenticator(
                     elapsedMillis(),
                     cache?.expiresAt?.let { it > now } == true,
                 )
-                return@withLock cache?.takeIf { it.expiresAt > now }
+                if (force) unknownKeyRefreshUnavailable = true
+                throw SigningKeysUnavailable()
             }
+            unknownKeyRefreshUnavailable = false
             diagnostics.recovered(elapsedMillis(), keys.size)
             CachedEcKeys(keys = keys, expiresAt = now + JWKS_CACHE_SECONDS).also { cache = it }
         }
@@ -247,18 +266,45 @@ class ExternalJwtAuthenticator(
 }
 
 fun Application.configureExternalJwtAuthentication(authenticator: ExternalJwtAuthenticator) {
-    install(Authentication) {
-        jwt(EXTERNAL_JWT_PROVIDER) {
-            realm = "Mirabelle"
-            authHeader(authenticator::credentialHeader)
-            verifier(authenticator::verifier)
-            validate { credential -> authenticator.principal(credential) }
-            challenge { _, _ ->
-                call.respond(
-                    io.ktor.http.HttpStatusCode.Unauthorized,
-                    mapOf("error" to "invalid_token"),
-                )
+    install(Authentication) { register(ExternalJwtAuthenticationProvider(authenticator)) }
+}
+
+private class ExternalJwtAuthenticationProvider(
+    private val authenticator: ExternalJwtAuthenticator
+) : AuthenticationProvider(object : Config(EXTERNAL_JWT_PROVIDER) {}) {
+    override suspend fun onAuthenticate(context: AuthenticationContext) {
+        val header = authenticator.credentialHeader(context.call)
+        var unavailable = false
+        val verifier = header?.let { authenticator.verifier(it) { unavailable = true } }
+        val principal =
+            try {
+                header?.bearerBlob()?.let { token ->
+                    verifier?.verify(token)?.let { authenticator.principal(JWTCredential(it)) }
+                }
+            } catch (_: JWTVerificationException) {
+                null
             }
+        if (principal != null) {
+            context.principal(name, principal)
+            return
+        }
+        val cause =
+            when {
+                unavailable -> AuthenticationFailedCause.Error("Signing keys unavailable")
+                header == null -> AuthenticationFailedCause.NoCredentials
+                else -> AuthenticationFailedCause.InvalidCredentials
+            }
+        context.challenge(EXTERNAL_JWT_PROVIDER, cause) { challenge, call ->
+            if (unavailable) {
+                call.response.headers.append(HttpHeaders.RetryAfter, "10")
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    mapOf("error" to "authentication_unavailable"),
+                )
+            } else {
+                call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "invalid_token"))
+            }
+            challenge.complete()
         }
     }
 }
@@ -319,3 +365,6 @@ private fun String.base64UrlDecode(): ByteArray = Base64.getUrlDecoder().decode(
 
 private const val INVALID_CREDENTIAL = "invalid"
 private const val JWKS_REQUEST_TIMEOUT_MILLIS = 5_000L
+
+// The challenge classification belongs to this call, never to shared authenticator state.
+private class SigningKeysUnavailable : Exception("Signing keys unavailable")

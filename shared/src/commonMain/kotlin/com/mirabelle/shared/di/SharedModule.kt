@@ -82,7 +82,7 @@ import com.mirabelle.shared.usecase.UpdateWineUseCase
 import org.koin.dsl.module
 
 // Route parameters include Strings; keep application configuration a distinct type.
-internal data class ApiBaseUrl(val value: String)
+data class ApiBaseUrl(val value: String)
 
 val sharedModule = module {
     single { provideHttpClient() }

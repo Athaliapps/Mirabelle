@@ -32,6 +32,7 @@ import com.mirabelle.app.theme.Accent
 import com.mirabelle.app.theme.BorderRule
 import com.mirabelle.app.theme.CardBackground
 import com.mirabelle.app.theme.CreamBackground
+import com.mirabelle.shared.di.ApiBaseUrl
 import com.mirabelle.shared.dto.ImageDto
 import com.mirabelle.shared.repository.ClientAuthStore
 import mirabelle.composeapp.generated.resources.Res
@@ -54,7 +55,7 @@ fun RemoteImage(
     topEndActionContentDescription: String? = null,
     isTopEndActionLoading: Boolean = false,
 ) {
-    val baseUrl: String = koinInject()
+    val baseUrl = koinInject<ApiBaseUrl>().value
     val imageModifier =
         if (onClick == null) modifier.background(CreamBackground)
         else modifier.background(CreamBackground).clickable(onClick = onClick)

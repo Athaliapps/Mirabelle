@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -21,8 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,11 +43,14 @@ import com.mirabelle.app.theme.InkPrimary
 import com.mirabelle.app.theme.InkSecondary
 import com.mirabelle.shared.dto.AuthModeDto
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.action_cancel
 import mirabelle.composeapp.generated.resources.action_complete_sign_in
+import mirabelle.composeapp.generated.resources.action_manage_account
 import mirabelle.composeapp.generated.resources.action_open_browser
 import mirabelle.composeapp.generated.resources.action_sign_in
 import mirabelle.composeapp.generated.resources.auth_basic_hint
 import mirabelle.composeapp.generated.resources.auth_error_generic
+import mirabelle.composeapp.generated.resources.auth_hosted_hint
 import mirabelle.composeapp.generated.resources.auth_oidc_hint
 import mirabelle.composeapp.generated.resources.auth_password
 import mirabelle.composeapp.generated.resources.auth_title
@@ -53,14 +59,15 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LoginScreen(state: AuthSessionUiState, viewModel: AuthSessionViewModel) {
-    LaunchedEffect(state.authorizationUrlToOpen) {
-        state.authorizationUrlToOpen?.let {
-            ExternalUrlLauncher.open(it)
-            viewModel.markAuthorizationUrlOpened()
-        }
-    }
 
-    Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier =
+            Modifier.fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             color = CardBackground,
@@ -84,11 +91,13 @@ fun LoginScreen(state: AuthSessionUiState, viewModel: AuthSessionViewModel) {
                 )
                 Text(
                     text =
-                        when (state.mode) {
-                            AuthModeDto.Oidc,
-                            AuthModeDto.ExternalJwt -> stringResource(Res.string.auth_oidc_hint)
-                            else -> stringResource(Res.string.auth_basic_hint)
-                        },
+                        if (state.hosted) stringResource(Res.string.auth_hosted_hint)
+                        else
+                            when (state.mode) {
+                                AuthModeDto.Oidc,
+                                AuthModeDto.ExternalJwt -> stringResource(Res.string.auth_oidc_hint)
+                                else -> stringResource(Res.string.auth_basic_hint)
+                            },
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = InkSecondary,
@@ -101,10 +110,38 @@ fun LoginScreen(state: AuthSessionUiState, viewModel: AuthSessionViewModel) {
                         Button(onClick = viewModel::refreshSession) {
                             Text(stringResource(Res.string.action_sign_in))
                         }
-                    AuthModeDto.ExternalJwt ->
-                        Button(onClick = viewModel::refreshSession) {
-                            Text(stringResource(Res.string.action_sign_in))
+                    AuthModeDto.ExternalJwt -> {
+                        AuthButton(
+                            label = stringResource(Res.string.action_sign_in),
+                            isBusy = state.isBusy,
+                            icon = {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick =
+                                if (state.hosted) viewModel::startOidc
+                                else viewModel::refreshSession,
+                        )
+                        if (state.hosted) {
+                            if (state.pendingOidcState != null) {
+                                TextButton(onClick = viewModel::cancelHostedLogin) {
+                                    Text(stringResource(Res.string.action_cancel))
+                                }
+                            }
+                            state.accountManagementUrl?.let { url ->
+                                TextButton(
+                                    onClick = {
+                                        runCatching { ExternalUrlLauncher.open(url) }
+                                            .onFailure { viewModel.browserLaunchFailed() }
+                                    }
+                                ) {
+                                    Text(stringResource(Res.string.action_manage_account))
+                                }
+                            }
                         }
+                    }
                     else -> BasicLoginControls(state = state, viewModel = viewModel)
                 }
                 state.error?.let {

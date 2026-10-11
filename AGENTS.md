@@ -145,8 +145,10 @@ Two Koin modules compose the graph:
 | `appModule` | `composeApp/.../di/AppModule.kt` | ViewModels (`viewModelOf`, `parametersOf`) |
 
 Platform-specific overrides (e.g., Android base URL → `http://10.0.2.2:8081`) live in `shared/src/androidMain/.../di/Platform.kt`.
-Android defaults to the emulator loopback URL. Physical-device local development can override the
-base URL with the `mirabelle.baseUrl` JVM system property.
+The Android shell selects staging for debug and production for release. Use
+`-Pmirabelle.android.environment=development` for the emulator loopback or `selfhosted` with
+`-Pmirabelle.android.apiBaseUrl=https://your-server` for an explicit server. See
+[Android release configuration](docs/release-checklist.md#android-release).
 
 API configuration uses the distinct `ApiBaseUrl` type. Keep it separate from route `String`
 parameters so cold detail-screen navigation cannot override a repository URL.
@@ -212,7 +214,7 @@ Each target provides its own `HttpClientEngine` via `expect`/`actual`:
 | Wasm | JS | `shared/src/wasmJsMain/.../network/HttpClientEngine.kt` |
 | JVM | OkHttp | `shared/src/jvmMain/.../network/HttpClientEngine.kt` |
 
-Base URL defaults to `http://localhost:8081` in `sharedModule`. Android overrides it to `http://10.0.2.2:8081` (emulator loopback) in `androidMain/di/Platform.kt`; physical-device local development can use the `mirabelle.baseUrl` JVM system property.
+The Android shell sets `AndroidConnection.apiBaseUrl` before DI. Hosted and self-hosted build configuration is documented in `docs/release-checklist.md`; development builds select the emulator loopback explicitly.
 
 ---
 

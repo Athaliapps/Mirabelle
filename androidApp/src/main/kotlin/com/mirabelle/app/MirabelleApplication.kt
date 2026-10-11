@@ -10,6 +10,8 @@ class MirabelleApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AuthCredentialStore.initialize(this)
+        initializeAndroidAuth()
+        com.mirabelle.app.auth.initializeAndroidImageLoader(this)
         startKoin {
             androidContext(this@MirabelleApplication)
             modules(allModules)

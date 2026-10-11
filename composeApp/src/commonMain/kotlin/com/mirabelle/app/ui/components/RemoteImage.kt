@@ -191,7 +191,7 @@ fun String.toAbsoluteImageUrl(baseUrl: String): String =
     }
 
 internal fun String.mediaAuthorizationHeader(): String? =
-    if (contains("/media/images/")) ClientAuthStore.authorizationHeader() else null
+    if (contains("/media/images/")) ClientAuthStore.authorizationHeaderFor(this) else null
 
 @Composable
 expect fun PlatformRemoteImage(

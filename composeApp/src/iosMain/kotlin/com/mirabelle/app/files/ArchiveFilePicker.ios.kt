@@ -5,11 +5,23 @@ import androidx.compose.runtime.remember
 
 @Composable
 actual fun rememberArchiveFilePicker(
-    onPicked: (PickedArchiveFile) -> Unit
-): ArchiveFilePickerLauncher = remember {
-    object : ArchiveFilePickerLauncher {
-        override fun pickArchive() {}
+    onPicked: (PickedArchiveFile) -> Unit,
+    onError: (ArchiveFileError) -> Unit,
+): ArchiveFilePickerLauncher =
+    remember(onError) {
+        object : ArchiveFilePickerLauncher {
+            override fun pickArchive() {
+                onError(ArchiveFileError.Unavailable)
+            }
+        }
     }
-}
 
-actual fun downloadArchiveFile(fileName: String, bytes: ByteArray) {}
+@Composable
+actual fun rememberArchiveFileSaver(onError: (ArchiveFileError) -> Unit): ArchiveFileSaverLauncher =
+    remember(onError) {
+        object : ArchiveFileSaverLauncher {
+            override fun save(fileName: String, bytes: ByteArray) {
+                onError(ArchiveFileError.Unavailable)
+            }
+        }
+    }

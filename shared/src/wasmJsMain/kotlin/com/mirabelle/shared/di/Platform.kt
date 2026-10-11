@@ -31,3 +31,5 @@ val CoroutineTimeout =
         val timeout = pluginConfig.timeoutMillis
         on(Send) { request -> withTimeout(timeout.milliseconds) { proceed(request) } }
     }
+
+actual fun configurePlatformNetworking(config: io.ktor.client.HttpClientConfig<*>) = Unit

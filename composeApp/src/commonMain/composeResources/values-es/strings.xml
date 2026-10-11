@@ -358,4 +358,8 @@ Forma JSON esperada:
     </plurals>
     <string name="action_manage_account">Gestionar mi cuenta</string>
     <string name="settings_manage_account_hint">Suscripción, facturación y datos de la cuenta</string>
+    <string name="auth_hosted_hint">Inicia sesión en tu cuenta de Mirabelle en el navegador y vuelve a la aplicación.</string>
+    <string name="settings_archive_file_error">No se pudo abrir o guardar el archivo. Inténtalo de nuevo.</string>
+    <string name="settings_archive_too_large">Elige un archivo de menos de 100 MiB.</string>
+    <string name="settings_archive_unavailable">El acceso a archivos todavía no está disponible en este dispositivo.</string>
 </resources>

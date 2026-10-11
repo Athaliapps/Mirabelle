@@ -72,6 +72,41 @@ actual object AuthCredentialStore {
             ?.apply()
     }
 
+    fun readHostedSession(): com.mirabelle.shared.auth.HostedSessionRecord? {
+        val prefs = requireNotNull(context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val ciphertext = prefs.getString("hosted_ciphertext", null) ?: return null
+        val iv = prefs.getString("hosted_iv", null) ?: return null
+        return runCatching {
+                kotlinx.serialization.json.Json.decodeFromString<
+                    com.mirabelle.shared.auth.HostedSessionRecord
+                >(
+                    decrypt(ciphertext, iv)
+                )
+            }
+            .getOrElse {
+                writeHostedSession(null)
+                null
+            }
+    }
+
+    fun writeHostedSession(record: com.mirabelle.shared.auth.HostedSessionRecord?) {
+        val edit =
+            requireNotNull(context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        if (record == null) {
+            edit.remove("hosted_ciphertext").remove("hosted_iv")
+        } else {
+            val (ciphertext, iv) =
+                encrypt(
+                    kotlinx.serialization.json.Json.encodeToString(
+                        com.mirabelle.shared.auth.HostedSessionRecord.serializer(),
+                        record,
+                    )
+                )
+            edit.putString("hosted_ciphertext", ciphertext).putString("hosted_iv", iv)
+        }
+        check(edit.commit()) { "Could not save the encrypted session" }
+    }
+
     private fun encrypt(header: String): Pair<String, String> {
         val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())

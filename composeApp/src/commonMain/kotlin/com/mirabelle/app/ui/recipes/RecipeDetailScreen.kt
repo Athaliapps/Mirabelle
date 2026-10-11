@@ -8,10 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -286,14 +286,14 @@ private fun RecipeDetailHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BackButton(onBack = onBack)
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 RecipeHeaderActions(
                     compact = true,
                     isAddingToShopping = isAddingToShopping,
                     onCook = onCook,
                     onAddToShopping = onAddToShopping,
                     onEdit = onEdit,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.weight(1f),
                 )
             }
             RecipeTitle(recipeName = recipeName, compact = true)
@@ -359,11 +359,7 @@ private fun RecipeHeaderActions(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val actions: @Composable () -> Unit = {
         EditorialHeaderActionButton(
             label = stringResource(Res.string.action_cook),
             onClick = onCook,
@@ -381,6 +377,23 @@ private fun RecipeHeaderActions(
             label = stringResource(Res.string.action_edit_recipe),
             onClick = onEdit,
         )
+    }
+    if (compact) {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            actions()
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions()
+        }
     }
 }
 

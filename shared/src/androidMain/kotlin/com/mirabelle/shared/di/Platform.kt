@@ -10,5 +10,19 @@ actual fun providePlatformHttpClient(): HttpClientEngineFactory<HttpClientEngine
     return OkHttp
 }
 
+object AndroidConnection {
+    var apiBaseUrl: String? = null
+}
+
 actual fun provideBaseUrl(): String =
-    System.getProperty("mirabelle.baseUrl")?.takeIf { it.isNotBlank() } ?: "http://10.0.2.2:8081"
+    AndroidConnection.apiBaseUrl
+        ?: System.getProperty("mirabelle.baseUrl")?.takeIf { it.isNotBlank() }
+        ?: error("Android connection configuration was not initialized")
+
+actual fun configurePlatformNetworking(config: io.ktor.client.HttpClientConfig<*>) {
+    config.engine {
+        (this as io.ktor.client.engine.okhttp.OkHttpConfig).config {
+            retryOnConnectionFailure(false)
+        }
+    }
+}

@@ -2,6 +2,7 @@ package com.mirabelle.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mirabelle.app.files.ArchiveFileError
 import com.mirabelle.app.i18n.AppLanguage
 import com.mirabelle.app.i18n.LanguageState
 import com.mirabelle.app.i18n.UiText
@@ -19,6 +20,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.settings_archive_file_error
+import mirabelle.composeapp.generated.resources.settings_archive_too_large
+import mirabelle.composeapp.generated.resources.settings_archive_unavailable
 import mirabelle.composeapp.generated.resources.settings_export_error
 import mirabelle.composeapp.generated.resources.settings_import_error
 import mirabelle.composeapp.generated.resources.settings_import_success
@@ -124,6 +128,21 @@ class SettingsViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun archiveFileFailed(error: ArchiveFileError) {
+        _state.update {
+            it.copy(
+                archiveError =
+                    UiText(
+                        when (error) {
+                            ArchiveFileError.TooLarge -> Res.string.settings_archive_too_large
+                            ArchiveFileError.Unavailable -> Res.string.settings_archive_unavailable
+                            else -> Res.string.settings_archive_file_error
+                        }
+                    )
+            )
         }
     }
 

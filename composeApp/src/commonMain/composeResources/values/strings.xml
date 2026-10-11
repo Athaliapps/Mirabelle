@@ -424,4 +424,8 @@ Expected JSON shape:
     <string name="picker_no_results">No matches</string>
     <string name="action_manage_account">Manage account</string>
     <string name="settings_manage_account_hint">Subscription, billing and account details</string>
+    <string name="auth_hosted_hint">Sign in to your Mirabelle account in your browser, then return to the app.</string>
+    <string name="settings_archive_file_error">The archive file could not be opened or saved. Please try again.</string>
+    <string name="settings_archive_too_large">Choose an archive smaller than 100 MiB.</string>
+    <string name="settings_archive_unavailable">Archive file access is not available on this device yet.</string>
 </resources>

@@ -358,4 +358,8 @@ Forme JSON attendue :
     </plurals>
     <string name="action_manage_account">Gérer mon compte</string>
     <string name="settings_manage_account_hint">Abonnement, facturation et informations du compte</string>
+    <string name="auth_hosted_hint">Connectez-vous à votre compte Mirabelle dans le navigateur, puis revenez dans l’application.</string>
+    <string name="settings_archive_file_error">Impossible d’ouvrir ou d’enregistrer l’archive. Veuillez réessayer.</string>
+    <string name="settings_archive_too_large">Choisissez une archive de moins de 100 Mio.</string>
+    <string name="settings_archive_unavailable">L’accès aux fichiers d’archive n’est pas encore disponible sur cet appareil.</string>
 </resources>

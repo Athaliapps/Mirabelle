@@ -57,12 +57,47 @@ Release commands:
 ./gradlew :androidApp:assembleRelease --no-daemon
 ```
 
+Android environment selection:
+
+| Build | Default / override | Identity and API | App ID |
+| --- | --- | --- | --- |
+| Debug | `staging` | `https://staging.mirabelle.cafe` | `com.mirabelle.app.staging` |
+| Release | `production` | `https://mirabelle.cafe` | `com.mirabelle.app` |
+| Debug override | `development` | Emulator `http://10.0.2.2:8081` | `com.mirabelle.app.development` |
+| Explicit server | `selfhosted` | `mirabelle.android.apiBaseUrl` Gradle property | `com.mirabelle.app.selfhosted` |
+
+Use `-Pmirabelle.android.environment=staging` for a staging release. Self-hosted releases require
+HTTPS. Development and HTTP self-hosted targets are debug-only. Staging has a distinct launcher label
+and application ID, so it can be installed alongside production without sharing credentials.
+
+Hosted public registrations:
+
+- Staging: `mirabelle-android-staging|com.mirabelle.app.staging://oauth/callback`
+- Production: `mirabelle-android-production|com.mirabelle.app.production://oauth/callback`
+
+The first distribution channel is a private signed APK. Build candidates are not ready for users
+until the matching Cloud OAuth deployment and hosted-device acceptance checks pass.
+
 Before shipping Android:
 
-- confirm app label is `Mirabelle`;
-- replace or approve launcher icon assets;
-- test HTTPS server login and media loading;
-- confirm no release build depends on localhost or cleartext networking.
+- confirm the app label, existing Mirabelle launcher assets, environment, and package ID;
+- run the production gate in `AGENTS.md`, including the Docker build;
+- verify the APK signature with Android SDK `apksigner verify --verbose --print-certs`;
+- verify Compose strings/fonts are inside the APK (`assembleDebug` checks string packaging);
+- verify release cleartext/debug settings and absence of development endpoints;
+- test HTTPS hosted login, expiry/refresh, logout, private media, and core feature journeys;
+- install the previous signed build and update it with the new signed APK; never replace the
+  signing key between versions;
+- retain an encrypted off-device backup of the release keystore and its recovery credentials.
+
+Private installation: transfer the signed APK through the chosen private channel, allow installation
+from that source when Android asks, and open Mirabelle. For updates, install the newer APK over the
+existing app. Avoid uninstalling as an update procedure: uninstalling removes the device session.
+Production data remains on the server.
+
+Recovery: retain the last validated artifact. Ship a corrected compatible APK signed with the same
+key and a higher versionCode; Android normally rejects version downgrades. Do not reset server data
+to fix an Android release. See [Android execution status](android-release-plan.md) for remaining gates.
 
 ## iOS Release
 

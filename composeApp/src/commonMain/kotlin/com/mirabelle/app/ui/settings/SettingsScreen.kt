@@ -45,8 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mirabelle.app.files.PickedArchiveFile
-import com.mirabelle.app.files.downloadArchiveFile
 import com.mirabelle.app.files.rememberArchiveFilePicker
+import com.mirabelle.app.files.rememberArchiveFileSaver
 import com.mirabelle.app.i18n.AppLanguage
 import com.mirabelle.app.i18n.asString
 import com.mirabelle.app.theme.Accent
@@ -95,11 +95,16 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var importCandidate by remember { mutableStateOf<PickedArchiveFile?>(null) }
-    val archivePicker = rememberArchiveFilePicker { picked -> importCandidate = picked }
+    val archivePicker =
+        rememberArchiveFilePicker(
+            onPicked = { picked -> importCandidate = picked },
+            onError = viewModel::archiveFileFailed,
+        )
+    val archiveSaver = rememberArchiveFileSaver(viewModel::archiveFileFailed)
 
     LaunchedEffect(state.exportedArchive) {
         state.exportedArchive?.let { archive ->
-            downloadArchiveFile(fileName = "mirabelle-archive.zip", bytes = archive)
+            archiveSaver.save(fileName = "mirabelle-archive.zip", bytes = archive)
             viewModel.markExportHandled()
         }
     }

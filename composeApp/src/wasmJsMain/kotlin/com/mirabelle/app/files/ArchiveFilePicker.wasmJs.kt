@@ -8,7 +8,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 @Composable
 @OptIn(ExperimentalEncodingApi::class)
 actual fun rememberArchiveFilePicker(
-    onPicked: (PickedArchiveFile) -> Unit
+    onPicked: (PickedArchiveFile) -> Unit,
+    onError: (ArchiveFileError) -> Unit,
 ): ArchiveFilePickerLauncher =
     remember(onPicked) {
         object : ArchiveFilePickerLauncher {
@@ -21,9 +22,19 @@ actual fun rememberArchiveFilePicker(
     }
 
 @OptIn(ExperimentalEncodingApi::class)
-actual fun downloadArchiveFile(fileName: String, bytes: ByteArray) {
-    downloadArchive(fileName, Base64.encode(bytes))
-}
+@Composable
+actual fun rememberArchiveFileSaver(onError: (ArchiveFileError) -> Unit): ArchiveFileSaverLauncher =
+    remember(onError) {
+        object : ArchiveFileSaverLauncher {
+            override fun save(fileName: String, bytes: ByteArray) {
+                try {
+                    downloadArchive(fileName, Base64.encode(bytes))
+                } catch (_: Exception) {
+                    onError(ArchiveFileError.Write)
+                }
+            }
+        }
+    }
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun(

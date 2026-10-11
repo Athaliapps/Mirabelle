@@ -131,6 +131,9 @@ debugging.
 Release packaging, Android signing, iOS archive requirements, Docker tags, and dependency risk
 tracking are documented in [docs/release-checklist.md](./docs/release-checklist.md).
 
+The remaining Android work is organized into three executable batches in
+[docs/android-release-plan.md](./docs/android-release-plan.md).
+
 Version source of truth:
 
 - `gradle.properties`: `mirabelle.version` as manually maintained `major.minor`

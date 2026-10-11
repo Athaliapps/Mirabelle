@@ -1,3 +1,5 @@
+import java.net.URI
+import java.util.zip.ZipFile
 import org.gradle.api.GradleException
 
 plugins {
@@ -47,7 +49,10 @@ android {
         versionName = mirabelleVersionName.get()
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -68,6 +73,50 @@ android {
     }
 
     buildTypes {
+        all {
+            val environment =
+                providers
+                    .gradleProperty("mirabelle.android.environment")
+                    .orElse(if (name == "debug") "staging" else "production")
+                    .get()
+            require(environment in setOf("development", "staging", "production", "selfhosted"))
+            val origin =
+                when (environment) {
+                    "production" -> "https://mirabelle.cafe"
+                    "staging" -> "https://staging.mirabelle.cafe"
+                    "development" -> "http://10.0.2.2:8081"
+                    else -> providers.gradleProperty("mirabelle.android.apiBaseUrl").get()
+                }
+            val parsed = URI(origin)
+            require(
+                parsed.host != null &&
+                    parsed.userInfo == null &&
+                    parsed.rawQuery == null &&
+                    parsed.rawFragment == null &&
+                    parsed.path in listOf("", "/")
+            ) {
+                "Server URL must be an origin"
+            }
+            require(parsed.scheme in setOf("https", "http")) {
+                "Server URLs must use HTTP or HTTPS"
+            }
+            require(!origin.contains('"') && !origin.contains('\\'))
+            if (environment != "production") applicationIdSuffix = ".$environment"
+            val callbackScheme = "com.mirabelle.app.$environment"
+            manifestPlaceholders["oauthCallbackScheme"] = callbackScheme
+            manifestPlaceholders["appLabel"] =
+                when (environment) {
+                    "production" -> "Mirabelle"
+                    "staging" -> "Mirabelle Staging"
+                    "development" -> "Mirabelle Dev"
+                    else -> "Mirabelle Self-hosted"
+                }
+            buildConfigField("String", "ENVIRONMENT", "\"$environment\"")
+            buildConfigField("String", "API_ORIGIN", "\"${origin.trimEnd('/')}\"")
+            buildConfigField("String", "IDENTITY_ORIGIN", "\"${origin.trimEnd('/')}\"")
+            buildConfigField("String", "OAUTH_CLIENT_ID", "\"mirabelle-android-$environment\"")
+            buildConfigField("String", "OAUTH_REDIRECT_URI", "\"$callbackScheme://oauth/callback\"")
+        }
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
@@ -78,8 +127,49 @@ android {
     }
 }
 
+// Disable unsafe release variants without preventing development/debug configuration.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        val environment = providers.gradleProperty("mirabelle.android.environment").orNull
+        if (
+            environment == "development" ||
+                (environment == "selfhosted" &&
+                    providers
+                        .gradleProperty("mirabelle.android.apiBaseUrl")
+                        .orNull
+                        ?.startsWith("https://") != true)
+        ) {
+            variant.enable = false
+        }
+    }
+}
+
 dependencies {
     implementation(projects.composeApp)
+    implementation(projects.shared)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.json)
     implementation(libs.androidx.activity.compose)
     implementation(libs.koin.android)
 }
+
+// Catch missing Compose resources even when Kotlin compilation and APK assembly succeed.
+val debugApk = layout.buildDirectory.file("outputs/apk/debug/androidApp-debug.apk")
+
+tasks
+    .matching { it.name == "assembleDebug" }
+    .configureEach {
+        val apkFile = debugApk
+        doLast {
+            ZipFile(apkFile.get().asFile).use { apk ->
+                check(
+                    apk.getEntry(
+                        "assets/composeResources/mirabelle.composeapp.generated.resources/values/strings.commonMain.cvr"
+                    ) != null
+                ) {
+                    "Android APK is missing Compose string resources"
+                }
+            }
+        }
+    }

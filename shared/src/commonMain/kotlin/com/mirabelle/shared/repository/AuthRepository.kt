@@ -60,6 +60,11 @@ object ClientAuthStore {
 
     fun authorizationHeader(): String? = authorizationHeader
 
+    fun authorizationHeaderFor(url: String): String? =
+        authorizationHeader.takeIf {
+            com.mirabelle.shared.auth.sameOrigin(url, com.mirabelle.shared.di.provideBaseUrl())
+        }
+
     fun setAuthorizationHeader(header: String?) {
         authorizationHeader = header?.takeIf { it.isNotBlank() }
     }

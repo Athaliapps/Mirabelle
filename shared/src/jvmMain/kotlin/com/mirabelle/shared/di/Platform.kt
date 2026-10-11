@@ -11,3 +11,5 @@ actual fun providePlatformHttpClient(): HttpClientEngineFactory<HttpClientEngine
 }
 
 actual fun provideBaseUrl(): String = "http://localhost:8081"
+
+actual fun configurePlatformNetworking(config: io.ktor.client.HttpClientConfig<*>) = Unit

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.savedstate.serialization.SavedStateConfiguration
@@ -64,9 +67,16 @@ fun App() {
                 com.mirabelle.app.platform.rememberAccountManagementAction(
                     authState.accountManagementUrl
                 )
+            LaunchedEffect(authState.authorizationUrlToOpen) {
+                authState.authorizationUrlToOpen?.let { url ->
+                    runCatching { com.mirabelle.app.auth.ExternalUrlLauncher.open(url) }
+                        .onSuccess { authViewModel.markAuthorizationUrlOpened() }
+                        .onFailure { authViewModel.browserLaunchFailed() }
+                }
+            }
             var isLanguageReady by remember { mutableStateOf(false) }
 
-            LaunchedEffect(authState.isLoading, authState.isAuthenticated) {
+            LaunchedEffect(authState.isLoading, authState.isAuthenticated, authState.accountKey) {
                 isLanguageReady = false
                 if (authState.isAuthenticated) {
                     runCatching { getUserSettings() }
@@ -89,73 +99,106 @@ fun App() {
                 return@MirabelleTheme
             }
 
-            val initialBrowserBackStack = remember {
-                (initialBrowserRoute() ?: Route.RecipeList).browserBackStack()
+            if (authState.hosted && authState.error != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = authViewModel::dismissError,
+                    title = { androidx.compose.material3.Text("Connection to Mirabelle") },
+                    text = { androidx.compose.material3.Text(authState.error.orEmpty()) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = authViewModel::startOidc) {
+                            androidx.compose.material3.Text("Sign in again")
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = authViewModel::dismissError
+                        ) {
+                            androidx.compose.material3.Text("Keep editing")
+                        }
+                    },
+                )
             }
-            val backStack =
-                rememberNavBackStack(navSavedStateConfig, initialBrowserBackStack.last())
-            LaunchedEffect(Unit) {
-                if (initialBrowserBackStack.size > 1) {
-                    backStack.clear()
-                    initialBrowserBackStack.forEach { backStack.add(it) }
-                }
-            }
-            LaunchedEffect(backStack.lastOrNull()) {
-                (backStack.lastOrNull() as? Route)?.let { replaceBrowserRoute(it) }
-            }
-            BrowserRouteObserver { route ->
-                if (route != backStack.lastOrNull()) {
-                    backStack.clear()
-                    route.browserBackStack().forEach { backStack.add(it) }
-                }
-            }
-            val currentTopLevelRoute: Route by remember {
-                derivedStateOf {
-                    ((backStack.lastOrNull() as? Route) ?: Route.RecipeList).topLevelRoute()
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
-                val isDesktop = maxWidth >= 900.dp
+            key(authState.accountKey) {
+                val accountStore = remember { ViewModelStore() }
+                val accountOwner =
+                    remember(accountStore) {
+                        object : ViewModelStoreOwner {
+                            override val viewModelStore = accountStore
+                        }
+                    }
+                DisposableEffect(accountStore) { onDispose { accountStore.clear() } }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides accountOwner) {
+                    val initialBrowserBackStack = remember {
+                        (initialBrowserRoute() ?: Route.RecipeList).browserBackStack()
+                    }
+                    val backStack =
+                        rememberNavBackStack(navSavedStateConfig, initialBrowserBackStack.last())
+                    LaunchedEffect(Unit) {
+                        if (initialBrowserBackStack.size > 1) {
+                            backStack.clear()
+                            initialBrowserBackStack.forEach { backStack.add(it) }
+                        }
+                    }
+                    LaunchedEffect(backStack.lastOrNull()) {
+                        (backStack.lastOrNull() as? Route)?.let { replaceBrowserRoute(it) }
+                    }
+                    BrowserRouteObserver { route ->
+                        if (route != backStack.lastOrNull()) {
+                            backStack.clear()
+                            route.browserBackStack().forEach { backStack.add(it) }
+                        }
+                    }
+                    val currentTopLevelRoute: Route by remember {
+                        derivedStateOf {
+                            ((backStack.lastOrNull() as? Route) ?: Route.RecipeList).topLevelRoute()
+                        }
+                    }
+                    BoxWithConstraints(
+                        Modifier.fillMaxSize().background(Background).statusBarsPadding()
+                    ) {
+                        val isDesktop = maxWidth >= 900.dp
 
-                if (isDesktop) {
-                    // ── Desktop: sidebar + content ──
-                    Row(Modifier.fillMaxSize()) {
-                        MirabelleSidebar(
-                            currentRoute = currentTopLevelRoute,
-                            onManageAccount = onManageAccount,
-                            onTabSelected = { route ->
-                                // Replace stack with new top-level tab
-                                backStack.clear()
-                                backStack.add(route)
-                            },
-                        )
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                AppNavHost(
-                                    backStack,
-                                    onLogout = authViewModel::logout,
+                        if (isDesktop) {
+                            // ── Desktop: sidebar + content ──
+                            Row(Modifier.fillMaxSize()) {
+                                MirabelleSidebar(
+                                    currentRoute = currentTopLevelRoute,
                                     onManageAccount = onManageAccount,
+                                    onTabSelected = { route ->
+                                        // Replace stack with new top-level tab
+                                        backStack.clear()
+                                        backStack.add(route)
+                                    },
+                                )
+                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        AppNavHost(
+                                            backStack,
+                                            onLogout = authViewModel::logout,
+                                            onManageAccount = onManageAccount,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            // ── Mobile: content + bottom bar ──
+                            Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    AppNavHost(
+                                        backStack,
+                                        onLogout = authViewModel::logout,
+                                        onManageAccount = onManageAccount,
+                                    )
+                                }
+                                MirabelleBottomBar(
+                                    currentRoute = currentTopLevelRoute,
+                                    onTabSelected = { route ->
+                                        backStack.clear()
+                                        backStack.add(route)
+                                    },
                                 )
                             }
                         }
-                    }
-                } else {
-                    // ── Mobile: content + bottom bar ──
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            AppNavHost(
-                                backStack,
-                                onLogout = authViewModel::logout,
-                                onManageAccount = onManageAccount,
-                            )
-                        }
-                        MirabelleBottomBar(
-                            currentRoute = currentTopLevelRoute,
-                            onTabSelected = { route ->
-                                backStack.clear()
-                                backStack.add(route)
-                            },
-                        )
                     }
                 }
             }

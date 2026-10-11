@@ -36,6 +36,7 @@ import mirabelle.composeapp.generated.resources.empty_recipes
 import mirabelle.composeapp.generated.resources.nav_recipes
 import mirabelle.composeapp.generated.resources.recipe_delete_body
 import mirabelle.composeapp.generated.resources.recipe_delete_title
+import mirabelle.composeapp.generated.resources.recipe_images_action
 import mirabelle.composeapp.generated.resources.recipe_search_placeholder
 import mirabelle.composeapp.generated.resources.recipes_empty_hint
 import mirabelle.composeapp.generated.resources.recipes_empty_title
@@ -49,6 +50,7 @@ fun RecipeListScreen(
     refreshKey: Int,
     onRecipeTap: (String) -> Unit,
     onNewRecipe: () -> Unit,
+    onFindImages: () -> Unit,
     onEdit: (String) -> Unit,
     viewModel: RecipeListViewModel = koinViewModel(),
 ) {
@@ -61,7 +63,7 @@ fun RecipeListScreen(
     }
 
     val content: @Composable () -> Unit = {
-        RecipesColumnList(uiState, viewModel, onRecipeTap, onNewRecipe, onEdit)
+        RecipesColumnList(uiState, viewModel, onRecipeTap, onNewRecipe, onFindImages, onEdit)
     }
 
     if (supportsPullToRefresh) {
@@ -83,6 +85,7 @@ fun RecipesColumnList(
     viewModel: RecipeListViewModel,
     onRecipeTap: (String) -> Unit,
     onNewRecipe: () -> Unit,
+    onFindImages: () -> Unit,
     onEdit: (String) -> Unit,
 ) {
     var recipeToDelete by remember { mutableStateOf<RecipeDto?>(null) }
@@ -110,6 +113,14 @@ fun RecipesColumnList(
             compact = compact,
         )
 
+        TextButton(onClick = onFindImages, enabled = uiState.missingImageCount > 0) {
+            Text(
+                stringResource(
+                    Res.string.recipe_images_action,
+                    uiState.missingImageCount.toString(),
+                )
+            )
+        }
         Spacer(Modifier.height(if (compact) 18.dp else 24.dp))
 
         when {

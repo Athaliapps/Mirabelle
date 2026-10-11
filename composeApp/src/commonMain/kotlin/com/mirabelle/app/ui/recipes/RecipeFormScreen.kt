@@ -283,6 +283,17 @@ private fun EditableHeroImage(
     onRemove: (() -> Unit)? = null,
 ) {
     when {
+        image?.candidate != null ->
+            RemoteImage(
+                image =
+                    com.mirabelle.shared.dto.ImageDto(
+                        image.candidate.id,
+                        image.candidate.previewUrl,
+                    ),
+                modifier = modifier,
+                contentScale = ContentScale.Fit,
+                onRemove = onRemove,
+            )
         image?.picked != null ->
             PickedImagePreview(
                 image = image.picked,

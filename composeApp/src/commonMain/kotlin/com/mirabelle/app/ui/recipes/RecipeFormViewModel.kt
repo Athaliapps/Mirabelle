@@ -42,6 +42,9 @@ data class RecipeFormState(
     val winePairingNotes: String = "",
     val isFillingWinePairingNotes: Boolean = false,
     val importUrl: String = "",
+    val sourceUrl: String? = null,
+    val imageSourceUrl: String? = null,
+    val imageOriginalUrl: String? = null,
     val isImporting: Boolean = false,
     val ingredients: List<EditableIngredient> = listOf(EditableIngredient()),
     val steps: List<EditableStep> = listOf(EditableStep()),
@@ -122,9 +125,16 @@ class RecipeFormViewModel(
     fun updateRating(value: Int?) = _state.update { it.copy(rating = value) }
 
     fun updateImage(image: PickedImage) =
-        _state.update { it.copy(image = EditableImage(picked = image)) }
+        _state.update {
+            it.copy(
+                image = EditableImage(picked = image),
+                imageSourceUrl = null,
+                imageOriginalUrl = null,
+            )
+        }
 
-    fun removeImage() = _state.update { it.copy(image = null) }
+    fun removeImage() =
+        _state.update { it.copy(image = null, imageSourceUrl = null, imageOriginalUrl = null) }
 
     fun updateWinePairingNotes(value: String) = _state.update { it.copy(winePairingNotes = value) }
 
@@ -165,6 +175,11 @@ class RecipeFormViewModel(
                         time = recipe.time.toString(),
                         servings = recipe.servings.toString(),
                         rating = recipe.rating,
+                        sourceUrl = recipe.sourceUrl,
+                        imageSourceUrl = recipe.imageSourceUrl,
+                        imageOriginalUrl = recipe.imageOriginalUrl,
+                        image =
+                            recipe.importedCover?.let { cover -> EditableImage(candidate = cover) },
                         ingredients =
                             recipe.ingredients
                                 .map { ingredient ->
@@ -291,6 +306,9 @@ class RecipeFormViewModel(
                         rating = current.rating,
                         image = current.image?.ref(),
                         winePairingNotes = current.winePairingNotes,
+                        sourceUrl = current.sourceUrl,
+                        imageSourceUrl = current.imageSourceUrl,
+                        imageOriginalUrl = current.imageOriginalUrl,
                         ingredients =
                             current.ingredients
                                 .filter { it.name.isNotBlank() }
@@ -345,6 +363,9 @@ class RecipeFormViewModel(
                         servings = recipe.servings.toString(),
                         image = recipe.image?.let { image -> EditableImage(existing = image) },
                         winePairingNotes = recipe.winePairingNotes,
+                        sourceUrl = recipe.sourceUrl,
+                        imageSourceUrl = recipe.imageSourceUrl,
+                        imageOriginalUrl = recipe.imageOriginalUrl,
                         ingredients =
                             recipe.ingredients.map { ingredient ->
                                 EditableIngredient(

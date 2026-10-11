@@ -358,4 +358,29 @@ Forme JSON attendue :
     </plurals>
     <string name="action_manage_account">Gérer mon compte</string>
     <string name="settings_manage_account_hint">Abonnement, facturation et informations du compte</string>
+    <string name="recipe_images_action">Trouver les images manquantes (%1$s)</string>
+    <string name="recipe_images_title">Trouver les images des recettes</string>
+    <string name="recipe_images_hint">Vérifiez les photos et leurs sources, puis appliquez vos choix. Les images existantes sont conservées.</string>
+    <string name="recipe_images_close">Terminer</string>
+    <string name="recipe_images_search">Rechercher pour ce lot</string>
+    <string name="recipe_images_apply">Appliquer les images choisies</string>
+    <string name="recipe_images_stop">Arrêter</string>
+    <string name="recipe_images_progress">%1$s / %2$s recherchées · %3$s enregistrées</string>
+    <string name="recipe_images_empty">Aucune recette sans image dans ce lot.</string>
+    <string name="recipe_images_query">Termes de recherche</string>
+    <string name="recipe_images_search_one">Rechercher des photos</string>
+    <string name="recipe_images_skip">Ignorer</string>
+    <string name="recipe_images_source">Voir la source</string>
+    <string name="recipe_images_select">Choisir</string>
+    <string name="recipe_images_next">Lot suivant (%1$s restantes)</string>
+    <string name="recipe_images_saved">Image enregistrée.</string>
+    <string name="recipe_images_skipped">Ignorée.</string>
+    <string name="recipe_images_no_results">Aucune photo trouvée. Essayez d’autres termes.</string>
+    <string name="recipe_images_already_present">Cette recette a déjà une image. Elle a été conservée.</string>
+    <string name="recipe_images_deleted">Cette recette a été supprimée.</string>
+    <string name="recipe_images_budget">Les recherches sont suspendues jusqu’au renouvellement du budget mensuel.</string>
+    <string name="recipe_images_rate">Trop de recherches. Patientez une minute avant de réessayer.</string>
+    <string name="recipe_images_expired">Ces suggestions ont expiré. Relancez la recherche.</string>
+    <string name="recipe_images_disabled">La recherche d’images n’est pas activée sur ce serveur.</string>
+    <string name="recipe_images_failed">Cette action a échoué. Réessayez ou choisissez une autre photo.</string>
 </resources>

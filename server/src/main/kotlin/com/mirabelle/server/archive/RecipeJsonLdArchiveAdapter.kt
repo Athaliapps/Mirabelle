@@ -62,6 +62,9 @@ internal class RecipeJsonLdArchiveAdapter(
             put("@type", "Recipe")
             put("@id", "mirabelle:recipe:${recipe.id}")
             put("name", recipe.name)
+            recipe.sourceUrl?.let { put("url", it) }
+            recipe.imageSourceUrl?.let { put("mirabelle:imageSourceUrl", it) }
+            recipe.imageOriginalUrl?.let { put("mirabelle:imageOriginalUrl", it) }
             put("totalTime", "PT${recipe.time}M")
             put("recipeYield", "${recipe.servings} servings")
             heroPath?.let { put("image", it) }
@@ -193,6 +196,9 @@ internal class RecipeJsonLdArchiveAdapter(
                 }
 
         return RecipeMutationDto(
+            sourceUrl = recipeJson.text("url"),
+            imageSourceUrl = recipeJson.text("mirabelle:imageSourceUrl"),
+            imageOriginalUrl = recipeJson.text("mirabelle:imageOriginalUrl"),
             name = recipeJson.text("name") ?: throw IllegalArgumentException("Missing recipe name"),
             time = durationMinutes(recipeJson.text("totalTime")).takeIf { it > 0 } ?: 1,
             servings =

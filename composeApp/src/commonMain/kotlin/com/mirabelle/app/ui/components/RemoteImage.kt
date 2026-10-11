@@ -190,8 +190,13 @@ fun String.toAbsoluteImageUrl(baseUrl: String): String =
         baseUrl.trimEnd('/') + "/" + trimStart('/')
     }
 
-internal fun String.mediaAuthorizationHeader(): String? =
-    if (contains("/media/images/")) ClientAuthStore.authorizationHeader() else null
+@Composable
+internal fun String.mediaAuthorizationHeader(): String? {
+    val baseUrl = koinInject<ApiBaseUrl>().value.trimEnd('/')
+    val protectedImage =
+        startsWith("$baseUrl/media/images/") || startsWith("$baseUrl/api/recipe-images/candidates/")
+    return if (protectedImage) ClientAuthStore.authorizationHeader() else null
+}
 
 @Composable
 expect fun PlatformRemoteImage(

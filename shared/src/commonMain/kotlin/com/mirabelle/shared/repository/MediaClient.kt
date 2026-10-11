@@ -40,7 +40,14 @@ internal class MediaClient(private val httpClient: HttpClient, private val baseU
     }
 
     suspend fun uploadImage(image: ImageUploadDto): ImageDto =
-        if (image.sourceUrl != null) {
+        if (image.candidateId != null) {
+            httpClient
+                .post("$baseUrl/api/recipe-images/import-cover") {
+                    contentType(ContentType.Application.Json)
+                    setBody(com.mirabelle.shared.dto.ApplyRecipeImageDto(image.candidateId))
+                }
+                .body()
+        } else if (image.sourceUrl != null) {
             httpClient
                 .post("$baseUrl/api/images/from-url") {
                     contentType(ContentType.Application.Json)

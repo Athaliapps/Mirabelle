@@ -9,6 +9,8 @@ sealed interface Route : NavKey {
     // Top-level tabs
     @Serializable data object RecipeList : Route
 
+    @Serializable data object RecipeImages : Route
+
     @Serializable data object ShoppingList : Route
 
     @Serializable data object WineCellar : Route

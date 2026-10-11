@@ -121,3 +121,17 @@ status. Use it in deployment readiness checks and before backup or restore opera
 A failed replace restore must leave existing domain data intact when the incoming archive is malformed
 or references missing media. This behavior is covered by server tests. If a future restore feature
 adds a new data type, extend the archive restore test before shipping it.
+
+## Recipe image discovery upgrade
+
+This release explicitly uses an additive migration: nullable `source_url`, `image_source_url`, and
+`image_original_url` recipe columns, plus standalone image-search usage tables. Existing SQLite
+files are upgraded by the schema initializer; no database reset or archive replacement is needed.
+Take an archive and a volume snapshot before upgrading. Test coverage upgrades the prior recipe
+table and round-trips recipes, provenance and image bytes through archive v3. The new JSON-LD
+properties are optional; older archives still restore. Older app versions ignore those properties,
+so retain the new archive and volume snapshot if rolling back (an old-version export loses provenance).
+
+Image-search reservations are operational state, excluded from portable recipe archives. Preserve
+the database/volume to retain standalone search spending history. Cloud spending is tracked in the
+control-plane PostgreSQL ledger and is unaffected by tenant archive restores.

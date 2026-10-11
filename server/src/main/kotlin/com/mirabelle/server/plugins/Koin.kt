@@ -85,6 +85,14 @@ val serverModule = module {
             }
         WineAiEnrichmentService(get(), remoteGateway = gateway)
     }
+    single {
+        val auth: ServerAuthConfig = get()
+        val remote =
+            auth.remoteAiGateway?.let {
+                RemoteAiGatewayClient(get(), it, requireNotNull(auth.externalJwt))
+            }
+        com.mirabelle.server.images.RecipeImageSearchService(get(), get(), get(), remote)
+    }
     single { ArchiveMediaStore(get(), get()) }
     single { ArchiveService(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

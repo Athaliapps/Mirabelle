@@ -1,0 +1,208 @@
+const { chromium } = require(
+  process.env.MIRABELLE_PLAYWRIGHT_MODULE || "playwright",
+);
+const fs = require("fs");
+const path = require("path");
+const language = process.env.MIRABELLE_TEST_LANGUAGE || "en";
+const labels =
+  language === "fr"
+    ? {
+        search: "Rechercher pour ce lot",
+        select: "Choisir",
+        apply: "Appliquer les images choisies",
+        stop: "Arrêter",
+      }
+    : {
+        search: "Search this batch",
+        select: "Select",
+        apply: "Apply selected images",
+        stop: "Stop",
+      };
+const output = path.resolve(__dirname, "../outputs/recipe-images", language);
+fs.mkdirSync(output, { recursive: true });
+(async () => {
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.MIRABELLE_CHROME_PATH
+      ? { executablePath: process.env.MIRABELLE_CHROME_PATH }
+      : {}),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1360, height: 1000 },
+  });
+  const page = await context.newPage();
+  const recipes = [
+    {
+      id: "recipe-1",
+      name: "Spaghetti carbonara",
+      time: 25,
+      servings: 4,
+      ingredients: [
+        { name: "Guanciale", qty: 150, unit: "g" },
+        { name: "Pecorino", qty: 50, unit: "g" },
+      ],
+      steps: [{ text: "Cook pasta. Toss with eggs and cheese." }],
+    },
+    {
+      id: "recipe-2",
+      name: "Salmon with leeks",
+      time: 30,
+      servings: 2,
+      ingredients: [
+        { name: "Salmon", qty: 2, unit: "" },
+        { name: "Leeks", qty: 2, unit: "" },
+      ],
+      steps: [{ text: "Gently cook the leeks and bake the salmon." }],
+    },
+  ];
+  let searches = 0,
+    saves = 0,
+    attempts = 0;
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+      "access-control-allow-methods": "*",
+    };
+    const json = (body) =>
+      route.fulfill({
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify(body),
+      });
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ headers, status: 204 });
+    if (url.pathname === "/auth/session")
+      return json({ mode: "Disabled", authenticated: true });
+    if (url.pathname === "/api/user-settings") return json({ language });
+    if (url.pathname === "/api/recipes") return json(recipes);
+    if (url.pathname === "/api/recipe-images/status")
+      return json({
+        enabled: true,
+        monthlyCapMicros: 5000000,
+        usedMicros: 0,
+        failures: 0,
+        period: "2026-10",
+      });
+    if (url.pathname.endsWith("/image-suggestions")) {
+      searches++;
+      const id = url.pathname.split("/")[3];
+      return json({
+        candidates: [
+          {
+            id: "candidate-" + id,
+            title: "Published recipe photo",
+            sourceUrl:
+              "https://www.bbcgoodfood.com/recipes/ultimate-spaghetti-carbonara-recipe",
+            previewUrl: "/api/recipe-images/candidates/" + id + "/preview",
+          },
+        ],
+      });
+    }
+    if (url.pathname.endsWith("/preview"))
+      return route.fulfill({
+        headers,
+        contentType: "image/png",
+        body: fs.readFileSync(
+          path.resolve(
+            __dirname,
+            "../composeApp/src/commonMain/composeResources/drawable/recipe_placeholder.png",
+          ),
+        ),
+      });
+    if (url.pathname.endsWith("/cover")) {
+      attempts++;
+      if (attempts === 1)
+        return route.fulfill({
+          headers,
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "download_failed" }),
+        });
+      saves++;
+      const r = recipes.find((x) => url.pathname.includes(x.id));
+      r.image = {
+        id: "saved",
+        url: "/api/recipe-images/candidates/recipe-1/preview",
+      };
+      return json(r);
+    }
+    if (url.pathname.startsWith("/api/")) return json([]);
+    return route.continue();
+  });
+  await page.goto(
+    (process.env.MIRABELLE_TEST_BASE_URL || "http://localhost:8080") +
+      "/#/recipes/missing-images",
+  );
+  await page.waitForTimeout(5000);
+  await page.keyboard.press("Tab");
+  await Promise.all([
+    page.waitForResponse((r) =>
+      r.url().endsWith("/recipe-2/image-suggestions"),
+    ),
+    page
+      .getByRole("button", { name: labels.search, exact: true })
+      .click({ force: true }),
+  ]);
+  await page
+    .getByRole("button", { name: labels.stop, exact: true })
+    .click({ force: true });
+  await page.waitForTimeout(6300);
+  if (searches !== 1) throw new Error("Stop must cancel queued searches");
+  await Promise.all([
+    page.waitForResponse((r) =>
+      r.url().endsWith("/recipe-1/image-suggestions"),
+    ),
+    page
+      .getByRole("button", { name: labels.search, exact: true })
+      .click({ force: true }),
+  ]);
+  await page.waitForTimeout(1000);
+  if (searches !== 2 || saves !== 0)
+    throw new Error("Search must not save images");
+  await page.screenshot({ path: path.join(output, "desktop.png") });
+  await page
+    .getByRole("button", { name: labels.select, exact: true })
+    .first()
+    .click({ force: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(output, "mobile.png") });
+  await page.setViewportSize({ width: 1360, height: 1000 });
+  await page.waitForTimeout(500);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/cover")),
+    page
+      .getByRole("button", { name: labels.apply, exact: true })
+      .click({ force: true }),
+  ]);
+  await page.waitForTimeout(500);
+  if (saves !== 0 || searches !== 2)
+    throw new Error(
+      "A failed save must preserve selection without re-searching",
+    );
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/cover")),
+    page
+      .getByRole("button", { name: labels.apply, exact: true })
+      .click({ force: true }),
+  ]);
+  await page.waitForTimeout(500);
+  if (saves !== 1) throw new Error("Only selected image should be saved");
+  await page.screenshot({ path: path.join(output, "saved.png") });
+  if (errors.length) throw new Error(errors.join("\n"));
+  console.log(
+    "Verified cancellation, resume, selection, responsive retention, failed save and retry.",
+    { language, searches, saves, attempts },
+  );
+
+  console.log("ERRORS", errors);
+  await browser.close();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

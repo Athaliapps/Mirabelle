@@ -25,8 +25,9 @@ fun Route.recipeRoutes(
     cookingSessionDao: CookingSessionDao,
     importSettingsDao: RecipeImportSettingsDao,
     wineAiEnrichmentService: WineAiEnrichmentService,
+    recipeImageSearch: com.mirabelle.server.images.RecipeImageSearchService? = null,
 ) {
-    val importer = RecipeImporter(importSettingsDao)
+    val importer = RecipeImporter(importSettingsDao, recipeImageSearch)
     route("/api/recipes") {
         get {
             val query = call.request.queryParameters["q"]

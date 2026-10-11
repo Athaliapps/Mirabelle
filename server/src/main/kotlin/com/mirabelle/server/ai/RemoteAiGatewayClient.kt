@@ -13,6 +13,7 @@ import com.mirabelle.shared.dto.WineEnrichmentRequestDto
 import com.mirabelle.shared.dto.WineEnrichmentResponseDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -101,6 +102,41 @@ class RemoteAiGatewayClient(
             )
         }
         return response.body<RemoteAiCompletionResponseDto>().content
+    }
+
+    suspend fun imageSearchStatus(): com.mirabelle.shared.dto.ImageSearchStatusDto {
+        val token = serviceToken()
+        val response =
+            http.get("${gateway.url}/v1/ai/v1/images/status") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+            }
+        if (response.status.value !in 200..299)
+            throw com.mirabelle.server.images.ImageSearchFailure("gateway_unavailable")
+        return response.body()
+    }
+
+    suspend fun searchImages(
+        input: com.mirabelle.shared.dto.ImageSearchRequestDto
+    ): com.mirabelle.shared.dto.ImageSearchResultsDto {
+        val token = serviceToken()
+        val response =
+            http.post("${gateway.url}/v1/ai/v1/images/search") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    com.mirabelle.shared.dto.RemoteImageSearchRequestDto(tenant.tenantId, input)
+                )
+            }
+        if (response.status.value !in 200..299) {
+            val error =
+                runCatching { response.body<com.mirabelle.shared.dto.ImageSearchErrorDto>() }
+                    .getOrNull()
+            throw com.mirabelle.server.images.ImageSearchFailure(
+                error?.error ?: "gateway_unavailable",
+                response.status.value,
+            )
+        }
+        return response.body()
     }
 
     private suspend fun serviceToken(): CachedServiceToken {

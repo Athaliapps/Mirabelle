@@ -85,6 +85,10 @@ import org.koin.dsl.module
 data class ApiBaseUrl(val value: String)
 
 val sharedModule = module {
+    single<com.mirabelle.shared.repository.RecipeImageRepository> {
+        com.mirabelle.shared.repository.KtorRecipeImageRepository(get(), get<ApiBaseUrl>().value)
+    }
+    factory { com.mirabelle.shared.usecase.RecipeImagesUseCase(get()) }
     single { provideHttpClient() }
     single { ApiBaseUrl(provideBaseUrl()) }
 

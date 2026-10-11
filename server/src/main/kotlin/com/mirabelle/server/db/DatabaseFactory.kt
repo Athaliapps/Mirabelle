@@ -24,6 +24,8 @@ object DatabaseFactory {
         )
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
+                com.mirabelle.server.images.ImageSearchMonths,
+                com.mirabelle.server.images.ImageSearchRequests,
                 ImagesTable,
                 AuthSessionsTable,
                 AuthLoginStatesTable,

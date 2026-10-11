@@ -61,7 +61,11 @@ class RecipeListViewModel(
             try {
                 val query = _state.value.searchQuery.ifBlank { null }
                 val recipes = getRecipes(query = query)
-                _state.update { it.copy(recipes = recipes, isLoading = false) }
+                val missingCount =
+                    (if (query == null) recipes else getRecipes()).count { it.image == null }
+                _state.update {
+                    it.copy(recipes = recipes, isLoading = false, missingImageCount = missingCount)
+                }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(

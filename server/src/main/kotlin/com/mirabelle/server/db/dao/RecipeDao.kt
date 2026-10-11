@@ -57,6 +57,9 @@ class RecipeDao(private val imageStorage: ImageStorage) {
             it[rating] = dto.rating
             it[RecipesTable.imageId] = imageId
             it[winePairingNotes] = dto.winePairingNotes
+            it[sourceUrl] = dto.sourceUrl
+            it[imageSourceUrl] = dto.imageSourceUrl
+            it[imageOriginalUrl] = dto.imageOriginalUrl
         }
 
         replaceIngredients(recipeId = id, ingredients = dto.ingredients)
@@ -81,6 +84,9 @@ class RecipeDao(private val imageStorage: ImageStorage) {
             it[rating] = dto.rating
             it[imageId] = newImageId
             it[winePairingNotes] = dto.winePairingNotes
+            it[sourceUrl] = dto.sourceUrl
+            it[imageSourceUrl] = dto.imageSourceUrl
+            it[imageOriginalUrl] = dto.imageOriginalUrl
         }
 
         RecipeIngredientsTable.deleteWhere { recipeId eq id }
@@ -91,6 +97,19 @@ class RecipeDao(private val imageStorage: ImageStorage) {
         val keptImageIds = linkedRecipeImageIds(id)
         media.deleteReplaced(oldImageIds, keptImageIds)
         return getByIdInCurrentTransaction(id)
+    }
+
+    fun attachMissingCover(
+        id: String,
+        image: com.mirabelle.shared.dto.ImageDto,
+        pageUrl: String,
+        originalUrl: String,
+    ): Boolean = transaction {
+        RecipesTable.update({ (RecipesTable.id eq id) and RecipesTable.imageId.isNull() }) {
+            it[imageId] = image.id
+            it[imageSourceUrl] = pageUrl
+            it[imageOriginalUrl] = originalUrl
+        } == 1
     }
 
     fun delete(id: String): Boolean = transaction {
@@ -222,6 +241,9 @@ class RecipeDao(private val imageStorage: ImageStorage) {
             rating = row[RecipesTable.rating],
             image = row[RecipesTable.imageId]?.let(media::toDto),
             winePairingNotes = row[RecipesTable.winePairingNotes],
+            sourceUrl = row[RecipesTable.sourceUrl],
+            imageSourceUrl = row[RecipesTable.imageSourceUrl],
+            imageOriginalUrl = row[RecipesTable.imageOriginalUrl],
             ingredients = ingredients,
             steps = steps,
         )

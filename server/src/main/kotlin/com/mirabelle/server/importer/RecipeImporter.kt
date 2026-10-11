@@ -14,17 +14,40 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.jsoup.nodes.Document
 
-class RecipeImporter(private val importSettingsDao: RecipeImportSettingsDao) {
+class RecipeImporter(
+    private val importSettingsDao: RecipeImportSettingsDao,
+    private val imageSearch: com.mirabelle.server.images.RecipeImageSearchService? = null,
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun import(url: String): RecipeMutationDto {
         val document = SafeUrlFetcher.fetchHtmlDocument(url, "Mirabelle recipe importer")
 
-        val recipe = extractJsonLdRecipe(document)?.toRecipeMutation()
-        if (recipe != null) return recipe
+        return fromDocument(document)
+    }
 
-        return document.toOpenGraphRecipe()
-            ?: throw IllegalArgumentException("No recipe metadata found at this URL")
+    internal fun fromDocument(document: Document): RecipeMutationDto {
+        val metadata = extractJsonLdRecipe(document)
+        val recipe =
+            metadata?.toRecipeMutation()
+                ?: document.toOpenGraphRecipe()
+                ?: throw IllegalArgumentException("No recipe metadata found at this URL")
+        val source =
+            document.location().takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val image = publishedImageUrl(document, metadata?.get("image"))
+        val candidate =
+            if (source != null && image != null)
+                imageSearch?.register(
+                    com.mirabelle.server.images.RecipeImageSearchService.IMPORT_OWNER,
+                    com.mirabelle.shared.dto.ImageSearchHitDto(recipe.name, source, image, image),
+                )
+            else null
+        return recipe.copy(
+            sourceUrl = source,
+            importedCover = candidate,
+            imageSourceUrl = source.takeIf { candidate != null },
+            imageOriginalUrl = image.takeIf { candidate != null },
+        )
     }
 
     private fun extractJsonLdRecipe(document: Document): JsonObject? =

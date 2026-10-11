@@ -122,7 +122,7 @@ fun Route.imageRoutes(imageDao: ImageDao) {
     }
 }
 
-private suspend fun downloadImageUpload(url: String): UploadedImagePart {
+internal suspend fun downloadImageUpload(url: String): UploadedImagePart {
     val maxBytes = System.getenv("MIRABELLE_MAX_IMAGE_BYTES")?.toLongOrNull() ?: 12_582_912L
     val downloaded =
         SafeUrlFetcher.downloadBytes(

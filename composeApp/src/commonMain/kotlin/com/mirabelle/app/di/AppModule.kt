@@ -29,6 +29,7 @@ import org.koin.dsl.module
 val appModule = module {
     viewModelOf(::AuthSessionViewModel)
     viewModelOf(::RecipeListViewModel)
+    viewModel { com.mirabelle.app.ui.recipes.RecipeImageSearchViewModel(get(), get()) }
     viewModelOf(::ShoppingListViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::IngredientManagementViewModel)

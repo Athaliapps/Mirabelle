@@ -43,3 +43,15 @@ data class RemoteAiGatewayErrorDto(
     val retryable: Boolean = false,
     val quota: RemoteAiQuotaDto? = null,
 )
+
+@kotlinx.serialization.Serializable
+data class RemoteAiCompletionRequestDto(
+    val tenantId: String,
+    val requestId: String,
+    val operation: String,
+    val messages: kotlinx.serialization.json.JsonArray,
+    val responseFormat: kotlinx.serialization.json.JsonObject,
+)
+
+@kotlinx.serialization.Serializable
+data class RemoteAiCompletionResponseDto(val content: String, val quota: RemoteAiQuotaDto)

@@ -123,12 +123,14 @@ class WineAiEnrichmentService(
         val content =
             chatCompletionContent(
                 photoRecognitionRequest(upload = upload, language = language),
-                mapOf(
-                    "fileName" to upload.fileName,
-                    "contentType" to upload.contentType,
-                    "byteCount" to upload.bytes.size,
-                    "language" to language,
-                ),
+                operation = "wine_photo_recognition",
+                inputForLogs =
+                    mapOf(
+                        "fileName" to upload.fileName,
+                        "contentType" to upload.contentType,
+                        "byteCount" to upload.bytes.size,
+                        "language" to language,
+                    ),
             )
 
         val parsed =
@@ -172,7 +174,8 @@ class WineAiEnrichmentService(
         val content =
             chatCompletionContent(
                 recipePairingRequest(recipe = recipe, language = language),
-                recipe,
+                operation = "recipe_wine_pairing",
+                inputForLogs = recipe,
             )
         val parsed =
             runCatching { json.decodeFromString<RecipeWinePairingNotesDto>(content) }
@@ -194,7 +197,17 @@ class WineAiEnrichmentService(
     private suspend fun chatCompletionContent(
         chatRequest: ChatCompletionRequest,
         inputForLogs: Any,
+        operation: String = "wine_enrichment",
     ): String {
+        remoteGateway?.let {
+            val body =
+                json.encodeToJsonElement(ChatCompletionRequest.serializer(), chatRequest).jsonObject
+            return it.complete(
+                operation,
+                body.getValue("messages") as JsonArray,
+                body.getValue("response_format").jsonObject,
+            )
+        }
         val key =
             apiKey?.takeIf { it.isNotBlank() }
                 ?: throw WineEnrichmentServiceException(

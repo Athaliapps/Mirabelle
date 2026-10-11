@@ -54,6 +54,14 @@ Both settings require external-JWT mode. Mirabelle exchanges its tenant identity
 credential for a short-lived service token, caches it briefly, and sends typed request/response JSON.
 Clients continue to call Mirabelle only; they never receive external credentials or select a gateway.
 
+The gateway covers wine enrichment, bottle-label photo recognition, and recipe wine-pairing notes.
+Wine enrichment uses `/v1/ai/v1/wine/enrich`; photo and pairing prompts/schemas use
+`/v1/ai/v1/completions` with operations `wine_photo_recognition` and `recipe_wine_pairing`.
+The service-token exchange must issue the `ai:features:v1` scope for those completion operations.
+The host chooses the provider/model and enforces one shared monthly allowance; the runtime needs
+no local AI API key when the remote gateway is configured. Suggestions still pass through the
+existing parsers and user preview/apply workflow. Self-hosted local-provider mode is unchanged.
+
 ## Readiness and deployment
 
 `GET /ready` reports bounded checks for database, image storage, authentication, and AI. External-JWT

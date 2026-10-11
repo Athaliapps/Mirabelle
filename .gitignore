@@ -84,6 +84,7 @@ secrets.properties
 designs/
 
 # ==================== Local captures ====================
+outputs/
 CleanShot*
 *.heic
 *.mov

@@ -167,7 +167,6 @@ fun App() {
 private fun Route.topLevelRoute(): Route =
     when (this) {
         is Route.RecipeList,
-        is Route.RecipeImages,
         is Route.RecipeDetail,
         is Route.RecipeCooking,
         is Route.RecipeForm -> Route.RecipeList
@@ -186,6 +185,7 @@ private fun Route.topLevelRoute(): Route =
         is Route.DinnerCooking,
         is Route.DinnerForm -> Route.DinnerList
         is Route.Settings,
+        is Route.RecipeImages,
         is Route.IngredientManagement,
         is Route.MeasurementTokens -> Route.Settings
     }

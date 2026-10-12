@@ -85,7 +85,7 @@ fun routeFromBrowserPath(path: String?): Route? {
 fun Route.browserBackStack(): List<Route> =
     when (this) {
         is Route.RecipeList -> listOf(this)
-        is Route.RecipeImages -> listOf(Route.RecipeList, this)
+        is Route.RecipeImages -> listOf(Route.Settings, this)
         is Route.RecipeDetail -> listOf(Route.RecipeList, this)
         is Route.RecipeForm ->
             id?.let { listOf(Route.RecipeList, Route.RecipeDetail(it), this) }

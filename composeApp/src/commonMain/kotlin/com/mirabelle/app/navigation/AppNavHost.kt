@@ -69,7 +69,6 @@ fun AppNavHost(
                         refreshKey = recipeListRefreshKey,
                         onRecipeTap = { recipeId -> backStack.add(Route.RecipeDetail(recipeId)) },
                         onNewRecipe = { backStack.add(Route.RecipeForm(null)) },
-                        onFindImages = { backStack.add(Route.RecipeImages) },
                         onEdit = { recipeId -> backStack.add(Route.RecipeForm(recipeId)) },
                     )
                 }
@@ -120,6 +119,7 @@ fun AppNavHost(
                 }
                 entry<Route.Settings> { _ ->
                     SettingsScreen(
+                        onFindImages = { backStack.add(Route.RecipeImages) },
                         onIngredientsClick = { backStack.add(Route.IngredientManagement) },
                         onMeasurementTokensClick = { backStack.add(Route.MeasurementTokens) },
                         onLogout = onLogout,

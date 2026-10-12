@@ -68,6 +68,8 @@ import mirabelle.composeapp.generated.resources.action_manage_account
 import mirabelle.composeapp.generated.resources.app_tagline
 import mirabelle.composeapp.generated.resources.app_version
 import mirabelle.composeapp.generated.resources.nav_settings
+import mirabelle.composeapp.generated.resources.recipe_images_action
+import mirabelle.composeapp.generated.resources.recipe_images_title
 import mirabelle.composeapp.generated.resources.settings_import_export_hint
 import mirabelle.composeapp.generated.resources.settings_import_export_imported
 import mirabelle.composeapp.generated.resources.settings_import_export_title
@@ -81,12 +83,14 @@ import mirabelle.composeapp.generated.resources.settings_language_title
 import mirabelle.composeapp.generated.resources.settings_manage_account_hint
 import mirabelle.composeapp.generated.resources.settings_measurement_tokens_hint
 import mirabelle.composeapp.generated.resources.settings_measurement_tokens_title
+import mirabelle.composeapp.generated.resources.settings_recipe_images_hint
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun SettingsScreen(
     onIngredientsClick: () -> Unit,
+    onFindImages: () -> Unit,
     onMeasurementTokensClick: () -> Unit,
     onLogout: () -> Unit,
     onManageAccount: (() -> Unit)? = null,
@@ -104,7 +108,10 @@ fun SettingsScreen(
         }
     }
 
-    LaunchedEffect(state.dataRevision) { if (state.dataRevision > 0) onDataChanged() }
+    LaunchedEffect(state.dataRevision) {
+        viewModel.refreshMissingImageCount()
+        if (state.dataRevision > 0) onDataChanged()
+    }
 
     importCandidate?.let { picked ->
         ArchiveImportModeDialog(
@@ -148,6 +155,16 @@ fun SettingsScreen(
                 error = state.languageError?.asString(),
                 compact = compact,
             )
+            SettingsSection(compact = compact, tonal = false) {
+                SettingsNavigationRow(
+                    title =
+                        state.missingImageCount?.let {
+                            stringResource(Res.string.recipe_images_action, it.toString())
+                        } ?: stringResource(Res.string.recipe_images_title),
+                    hint = stringResource(Res.string.settings_recipe_images_hint),
+                    onClick = onFindImages,
+                )
+            }
             ImportExportSection(
                 state = state,
                 compact = compact,

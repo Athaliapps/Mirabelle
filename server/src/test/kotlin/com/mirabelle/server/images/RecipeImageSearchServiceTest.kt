@@ -80,6 +80,7 @@ class RecipeImageSearchServiceTest {
         assertEquals("Edited tart", result.name)
         assertEquals(45, result.time)
         assertEquals(recipe.ingredients, result.ingredients)
+        assertEquals(recipe.steps, result.steps)
         assertNotNull(result.image)
         assertEquals(hit.pageUrl, result.imageSourceUrl)
         assertEquals(result.image, service.apply(recipe.id, candidate.id).image)

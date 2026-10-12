@@ -8,6 +8,7 @@ import com.mirabelle.app.i18n.UiText
 import com.mirabelle.shared.dto.ArchiveImportSummaryDto
 import com.mirabelle.shared.dto.ImportModeDto
 import com.mirabelle.shared.usecase.ExportArchiveUseCase
+import com.mirabelle.shared.usecase.GetRecipesUseCase
 import com.mirabelle.shared.usecase.GetUserSettingsUseCase
 import com.mirabelle.shared.usecase.ImportArchiveUseCase
 import com.mirabelle.shared.usecase.UpdateUserSettingsUseCase
@@ -36,6 +37,7 @@ data class SettingsUiState(
     val archiveMessage: UiText? = null,
     val archiveError: UiText? = null,
     val dataRevision: Int = 0,
+    val missingImageCount: Int? = null,
 )
 
 class SettingsViewModel(
@@ -43,6 +45,7 @@ class SettingsViewModel(
     private val importArchiveUseCase: ImportArchiveUseCase,
     private val getUserSettings: GetUserSettingsUseCase,
     private val updateUserSettings: UpdateUserSettingsUseCase,
+    private val getRecipes: GetRecipesUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -51,6 +54,19 @@ class SettingsViewModel(
 
     init {
         loadUserSettings()
+    }
+
+    fun refreshMissingImageCount() {
+        viewModelScope.launch {
+            try {
+                val count = getRecipes().count { it.image == null }
+                _state.update { it.copy(missingImageCount = count) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(missingImageCount = null) }
+            }
+        }
     }
 
     fun selectLanguage(language: AppLanguage) {

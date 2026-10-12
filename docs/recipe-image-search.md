@@ -1,6 +1,6 @@
 # Recipe image discovery
 
-Recipes → Find missing images opens a review screen for up to 20 recipes without cover images.
+Settings → Find missing images opens a review screen for up to 20 recipes without cover images.
 Search returns up to six real web photos. Select or skip each recipe, then apply selected images.
 Nothing replaces an existing cover. Cancel stops future requests; a request already sent may still
 consume search budget. Searches in a batch are spaced just over six seconds apart to respect the

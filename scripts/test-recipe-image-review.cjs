@@ -8,15 +8,21 @@ const labels =
   language === "fr"
     ? {
         search: "Rechercher pour ce lot",
+        settings: "Réglages",
+        entry: "Trouver les images manquantes (2)",
         select: "Choisir",
         apply: "Appliquer les images choisies",
         stop: "Arrêter",
+        done: "Terminer",
       }
     : {
         search: "Search this batch",
+        settings: "Settings",
+        entry: "Find missing images (2)",
         select: "Select",
         apply: "Apply selected images",
         stop: "Stop",
+        done: "Done",
       };
 const output = path.resolve(__dirname, "../outputs/recipe-images", language);
 fs.mkdirSync(output, { recursive: true });
@@ -41,7 +47,17 @@ fs.mkdirSync(output, { recursive: true });
         { name: "Guanciale", qty: 150, unit: "g" },
         { name: "Pecorino", qty: 50, unit: "g" },
       ],
-      steps: [{ text: "Cook pasta. Toss with eggs and cheese." }],
+      steps: [
+        {
+          text: "Cook pasta. Toss with eggs and cheese.",
+          images: [
+            {
+              id: "step-photo",
+              url: "/api/recipe-images/candidates/step/preview",
+            },
+          ],
+        },
+      ],
     },
     {
       id: "recipe-2",
@@ -55,6 +71,12 @@ fs.mkdirSync(output, { recursive: true });
       steps: [{ text: "Gently cook the leeks and bake the salmon." }],
     },
   ];
+  recipes.push({
+    ...recipes[1],
+    id: "covered-recipe",
+    name: "Already covered, steps without photos",
+    image: { id: "cover", url: "/api/recipe-images/candidates/cover/preview" },
+  });
   let searches = 0,
     saves = 0,
     attempts = 0;
@@ -90,6 +112,8 @@ fs.mkdirSync(output, { recursive: true });
     if (url.pathname.endsWith("/image-suggestions")) {
       searches++;
       const id = url.pathname.split("/")[3];
+      if (id === "covered-recipe")
+        throw new Error("Missing step photos must not trigger search");
       return json({
         candidates: [
           {
@@ -135,10 +159,37 @@ fs.mkdirSync(output, { recursive: true });
   });
   await page.goto(
     (process.env.MIRABELLE_TEST_BASE_URL || "http://localhost:8080") +
-      "/#/recipes/missing-images",
+      "/#/recipes",
   );
   await page.waitForTimeout(5000);
   await page.keyboard.press("Tab");
+  if (
+    await page.getByRole("button", { name: labels.entry, exact: false }).count()
+  )
+    throw new Error("Image search must not appear on the recipe list");
+  await page.getByText(labels.settings, { exact: true }).click({ force: true });
+  await page.waitForTimeout(1000);
+  await page.keyboard.press("Tab");
+  await page
+    .getByRole("button", { name: labels.entry, exact: false })
+    .waitFor();
+  await page.screenshot({ path: path.join(output, "settings-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(output, "settings-mobile.png") });
+  await page.setViewportSize({ width: 1360, height: 1000 });
+  await page
+    .getByRole("button", { name: labels.entry, exact: false })
+    .click({ force: true });
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Tab");
+  if (
+    await page
+      .getByText("Already covered, steps without photos", { exact: true })
+      .count()
+  )
+    throw new Error("Only recipes without main covers belong in review");
+
   await Promise.all([
     page.waitForResponse((r) =>
       r.url().endsWith("/recipe-2/image-suggestions"),
@@ -194,6 +245,10 @@ fs.mkdirSync(output, { recursive: true });
   await page.waitForTimeout(500);
   if (saves !== 1) throw new Error("Only selected image should be saved");
   await page.screenshot({ path: path.join(output, "saved.png") });
+  await page
+    .getByRole("button", { name: labels.done, exact: true })
+    .click({ force: true });
+  await page.waitForURL("**/#/settings");
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(
     "Verified cancellation, resume, selection, responsive retention, failed save and retry.",

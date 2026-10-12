@@ -426,7 +426,7 @@ Expected JSON shape:
     <string name="settings_manage_account_hint">Subscription, billing and account details</string>
     <string name="recipe_images_action">Find missing images (%1$s)</string>
     <string name="recipe_images_title">Find missing recipe images</string>
-    <string name="recipe_images_hint">Review photos and their sources, then apply your selections. Existing covers are preserved.</string>
+    <string name="recipe_images_hint">Review cover photos and their sources, then apply your selections. Only missing main images are filled; step images are not included.</string>
     <string name="recipe_images_close">Done</string>
     <string name="recipe_images_search">Search this batch</string>
     <string name="recipe_images_apply">Apply selected images</string>
@@ -449,4 +449,5 @@ Expected JSON shape:
     <string name="recipe_images_expired">These suggestions expired. Search again.</string>
     <string name="recipe_images_disabled">Image search is not enabled on this server.</string>
     <string name="recipe_images_failed">Could not complete this action. Retry or choose another photo.</string>
+    <string name="settings_recipe_images_hint">Find and review cover photos for recipes without a main image. Step images are not included.</string>
 </resources>

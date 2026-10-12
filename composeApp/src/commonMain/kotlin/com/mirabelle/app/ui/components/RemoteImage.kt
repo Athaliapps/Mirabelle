@@ -1,8 +1,10 @@
 package com.mirabelle.app.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +18,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +33,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.rememberConstraintsSizeResolver
+import coil3.request.ImageRequest
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.app.theme.Accent
 import com.mirabelle.app.theme.BorderRule
@@ -36,6 +46,8 @@ import com.mirabelle.shared.di.ApiBaseUrl
 import com.mirabelle.shared.dto.ImageDto
 import com.mirabelle.shared.repository.ClientAuthStore
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.action_retry
+import mirabelle.composeapp.generated.resources.image_load_failed
 import mirabelle.composeapp.generated.resources.image_placeholder
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -189,6 +201,34 @@ fun String.toAbsoluteImageUrl(baseUrl: String): String =
     } else {
         baseUrl.trimEnd('/') + "/" + trimStart('/')
     }
+
+@Composable
+internal fun RemoteImageContent(
+    model: ImageRequest,
+    contentDescription: String?,
+    modifier: Modifier,
+    contentScale: ContentScale,
+) {
+    val sizeResolver = rememberConstraintsSizeResolver()
+    val request = remember(model, sizeResolver) { model.newBuilder().size(sizeResolver).build() }
+    val painter = rememberAsyncImagePainter(request, contentScale = contentScale)
+    val state by painter.state.collectAsState()
+    Box(modifier.then(sizeResolver), contentAlignment = Alignment.Center) {
+        Image(painter, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
+        when (state) {
+            is AsyncImagePainter.State.Empty,
+            is AsyncImagePainter.State.Loading -> CircularProgressIndicator(Modifier.size(24.dp))
+            is AsyncImagePainter.State.Error ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(Res.string.image_load_failed))
+                    TextButton(onClick = painter::restart) {
+                        Text(stringResource(Res.string.action_retry))
+                    }
+                }
+            is AsyncImagePainter.State.Success -> Unit
+        }
+    }
+}
 
 @Composable
 internal fun String.mediaAuthorizationHeader(): String? {

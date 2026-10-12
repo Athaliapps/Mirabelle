@@ -27,6 +27,14 @@ different issuer, audience, tenant, algorithm, invalid lifetime, or unknown key 
 keys are cached for five minutes; an unknown key triggers one bounded refresh so rotations can
 converge without turning the endpoint into an amplification path.
 
+JWKS refreshes use a dedicated HTTP client with fresh HTTP/1.1 connections and five-second
+connection/request/socket timeouts. It does not retain idle connections across tenant suspension;
+the general AI HTTP client and its longer timeouts remain separate. Failed refreshes have a
+ten-second cooldown shared by concurrent callers, so a batch of image previews cannot queue a
+separate timeout per image. Requests needing unavailable keys return `503` with `Retry-After: 10`;
+still-valid cached keys remain usable, and expired keys remain rejected. Image loading displays
+a loading indicator or an error with a retry button; retrying a preview does not run a new search.
+
 Signing-key refresh failures emit `event=jwks_refresh_failed` with a fixed category (`http`,
 `timeout`, `tls`, `dns`, `network`, `invalid_payload`, `no_usable_keys`, `cancelled`, or `unexpected`),
 numeric HTTP status when available, fetch/validation duration, usable-cache flag and suppressed

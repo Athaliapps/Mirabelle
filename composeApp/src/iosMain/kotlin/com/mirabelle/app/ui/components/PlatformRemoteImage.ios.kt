@@ -8,7 +8,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
-import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -42,7 +41,7 @@ actual fun PlatformRemoteImage(
                 .build()
         }
     Box(modifier = modifier) {
-        AsyncImage(
+        RemoteImageContent(
             model = model,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),

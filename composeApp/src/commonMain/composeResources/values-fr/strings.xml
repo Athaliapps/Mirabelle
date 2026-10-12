@@ -384,4 +384,5 @@ Forme JSON attendue :
     <string name="recipe_images_disabled">La recherche d’images n’est pas activée sur ce serveur.</string>
     <string name="recipe_images_failed">Cette action a échoué. Réessayez ou choisissez une autre photo.</string>
     <string name="settings_recipe_images_hint">Recherchez et vérifiez les photos de couverture des recettes sans image principale. Les images des étapes ne sont pas concernées.</string>
+    <string name="image_load_failed">Impossible de charger l’image</string>
 </resources>

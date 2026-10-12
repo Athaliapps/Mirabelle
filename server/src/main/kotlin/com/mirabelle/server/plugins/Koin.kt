@@ -15,6 +15,7 @@ import com.mirabelle.server.auth.OidcBearerJwtVerifier
 import com.mirabelle.server.auth.OidcClient
 import com.mirabelle.server.auth.OidcJwtMetadataClient
 import com.mirabelle.server.auth.ServerAuthConfig
+import com.mirabelle.server.auth.jwksHttpClient
 import com.mirabelle.server.config.ServerConfig
 import com.mirabelle.server.db.dao.CocktailDao
 import com.mirabelle.server.db.dao.CookingSessionDao
@@ -35,7 +36,9 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.*
 import kotlinx.serialization.json.Json
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 import org.koin.ktor.plugin.Koin
 
 val serverModule = module {
@@ -58,7 +61,8 @@ val serverModule = module {
     single { OidcClient(get(), get()) }
     single<OidcJwtMetadataClient> { HttpOidcJwtMetadataClient(get()) }
     single<OidcBearerAuthenticator> { OidcBearerJwtVerifier(get(), get()) }
-    single<ExternalJwksClient> { HttpExternalJwksClient(get()) }
+    single(named("jwks-http")) { jwksHttpClient() } onClose { it?.close() }
+    single<ExternalJwksClient> { HttpExternalJwksClient(get(named("jwks-http"))) }
     single { ExternalJwtAuthenticator(get(), get()) }
     single { AuthService(get(), get(), get(), get(), get()) }
     single { UserSettingsDao() }

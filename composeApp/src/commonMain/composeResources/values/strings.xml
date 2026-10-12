@@ -450,4 +450,5 @@ Expected JSON shape:
     <string name="recipe_images_disabled">Image search is not enabled on this server.</string>
     <string name="recipe_images_failed">Could not complete this action. Retry or choose another photo.</string>
     <string name="settings_recipe_images_hint">Find and review cover photos for recipes without a main image. Step images are not included.</string>
+    <string name="image_load_failed">Could not load image</string>
 </resources>

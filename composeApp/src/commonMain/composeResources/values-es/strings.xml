@@ -358,4 +358,5 @@ Forma JSON esperada:
     </plurals>
     <string name="action_manage_account">Gestionar mi cuenta</string>
     <string name="settings_manage_account_hint">Suscripción, facturación y datos de la cuenta</string>
+    <string name="image_load_failed">No se pudo cargar la imagen</string>
 </resources>

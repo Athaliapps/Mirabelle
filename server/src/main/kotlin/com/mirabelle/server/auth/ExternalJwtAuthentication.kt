@@ -78,6 +78,7 @@ class ExternalJwtAuthenticator(
     @Volatile private var lastUnknownKeyRefreshAt = Long.MIN_VALUE
     private val diagnostics = JwksRefreshDiagnostics(clock)
     private var unknownKeyRefreshUnavailable = false
+    private var retryRefreshAfter = Long.MIN_VALUE
 
     fun credentialHeader(call: ApplicationCall): HttpAuthHeader? =
         externalCredentialHeader(call, config.publicBaseUrl, config.externalJwt?.originCredential)
@@ -188,6 +189,9 @@ class ExternalJwtAuthenticator(
                 }
                 lastUnknownKeyRefreshAt = now
             }
+            // A batch of previews must share failures too, rather than queue one network
+            // timeout per image. Still-valid cached keys above remain usable during the cooldown.
+            if (now < retryRefreshAfter) throw SigningKeysUnavailable()
             val external = config.externalJwt ?: return@withLock null
             val started = System.nanoTime()
             fun elapsedMillis() = (System.nanoTime() - started) / 1_000_000
@@ -201,6 +205,7 @@ class ExternalJwtAuthenticator(
                             cache?.expiresAt?.let { it > now } == true,
                         )
                         if (force) unknownKeyRefreshUnavailable = true
+                        retryRefreshAfter = clock() + FAILED_REFRESH_COOLDOWN_SECONDS
                         throw SigningKeysUnavailable()
                     }
             if (keys.isEmpty()) {
@@ -210,8 +215,10 @@ class ExternalJwtAuthenticator(
                     cache?.expiresAt?.let { it > now } == true,
                 )
                 if (force) unknownKeyRefreshUnavailable = true
+                retryRefreshAfter = clock() + FAILED_REFRESH_COOLDOWN_SECONDS
                 throw SigningKeysUnavailable()
             }
+            retryRefreshAfter = Long.MIN_VALUE
             unknownKeyRefreshUnavailable = false
             diagnostics.recovered(elapsedMillis(), keys.size)
             CachedEcKeys(keys = keys, expiresAt = now + JWKS_CACHE_SECONDS).also { cache = it }
@@ -261,6 +268,7 @@ class ExternalJwtAuthenticator(
         const val MAX_ACCESS_TOKEN_LIFETIME_SECONDS = 300L
         const val JWKS_CACHE_SECONDS = 300L
         const val UNKNOWN_KEY_REFRESH_COOLDOWN_SECONDS = 10L
+        const val FAILED_REFRESH_COOLDOWN_SECONDS = 10L
         const val P256_COORDINATE_BYTES = 32
     }
 }
@@ -364,7 +372,7 @@ private fun String?.nonBlank(): String? = this?.trim()?.takeIf { it.isNotBlank()
 private fun String.base64UrlDecode(): ByteArray = Base64.getUrlDecoder().decode(this)
 
 private const val INVALID_CREDENTIAL = "invalid"
-private const val JWKS_REQUEST_TIMEOUT_MILLIS = 5_000L
+internal const val JWKS_REQUEST_TIMEOUT_MILLIS = 5_000L
 
 // The challenge classification belongs to this call, never to shared authenticator state.
 private class SigningKeysUnavailable : Exception("Signing keys unavailable")

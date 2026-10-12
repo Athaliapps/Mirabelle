@@ -388,6 +388,13 @@ private fun DrinkFormContent(
     EditorialFormSection(
         title = stringResource(Res.string.section_drink_information),
         compact = compact,
+        action = {
+            AiFillButton(
+                isLoading = state.isEnriching,
+                onClick = onEnrich,
+                enabled = !state.isSaving && !state.isLoading,
+            )
+        },
     ) {
         EditorialTextField(
             value = state.name,
@@ -399,11 +406,6 @@ private fun DrinkFormContent(
             value = state.producer,
             onChange = { value -> onUpdate { copy(producer = value) } },
             label = stringResource(Res.string.field_producer),
-        )
-        AiFillButton(
-            isLoading = state.isEnriching,
-            onClick = onEnrich,
-            enabled = !state.isSaving && !state.isLoading,
         )
         Text(
             stringResource(Res.string.drink_enrich_help),

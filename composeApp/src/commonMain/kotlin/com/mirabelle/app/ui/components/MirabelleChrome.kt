@@ -313,12 +313,14 @@ fun EditorialFormSection(
     title: String,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     SectionBand(
         title = title,
         modifier = modifier,
         compact = compact,
+        action = action,
         containerColor = CreamBackground,
         content = content,
     )

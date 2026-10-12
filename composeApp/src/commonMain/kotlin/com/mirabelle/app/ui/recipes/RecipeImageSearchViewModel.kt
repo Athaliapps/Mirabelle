@@ -55,9 +55,7 @@ class RecipeImageSearchViewModel(
                     mutable.value =
                         ImageReviewState(
                             rows =
-                                missing.take(20).map {
-                                    ImageReviewRow(it, recipeImageQuery(it, language))
-                                },
+                                missing.take(20).map { ImageReviewRow(it, recipeImageQuery(it)) },
                             available = status.enabled,
                             remaining = (missing.size - 20).coerceAtLeast(0),
                             error = status.reason,

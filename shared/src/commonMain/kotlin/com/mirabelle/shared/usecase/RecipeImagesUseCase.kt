@@ -12,22 +12,5 @@ class RecipeImagesUseCase(private val repository: RecipeImageRepository) {
     suspend fun apply(id: String, candidate: String) = repository.apply(id, candidate)
 }
 
-fun recipeImageQuery(recipe: RecipeDto, language: String): String {
-    val common = setOf("salt", "pepper", "water", "oil", "sel", "poivre", "eau", "huile")
-    val ingredients =
-        recipe.ingredients
-            .map { it.name.trim() }
-            .filter {
-                it.isNotBlank() &&
-                    it.lowercase() !in common &&
-                    !recipe.name.contains(it, ignoreCase = true)
-            }
-            .distinct()
-            .take(3)
-    return (listOf(recipe.name) + ingredients + if (language == "fr") "recette" else "recipe")
-        .joinToString(" ")
-        .split(Regex("\\s+"))
-        .take(50)
-        .joinToString(" ")
-        .take(400)
-}
+fun recipeImageQuery(recipe: RecipeDto): String =
+    recipe.name.trim().split(Regex("\\s+")).take(50).joinToString(" ").take(400)

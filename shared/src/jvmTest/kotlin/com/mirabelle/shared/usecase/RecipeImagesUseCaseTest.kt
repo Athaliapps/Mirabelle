@@ -9,6 +9,7 @@ class RecipeImagesUseCaseTest {
     @Test
     fun `other app languages use supported English search fallback`() = runBlocking {
         val languages = mutableListOf<String>()
+        val queries = mutableListOf<String>()
         val repository =
             object : RecipeImageRepository {
                 override suspend fun status() = ImageSearchStatusDto()
@@ -18,6 +19,7 @@ class RecipeImagesUseCaseTest {
                     input: ImageSearchRequestDto,
                 ): RecipeImageSuggestionsDto {
                     languages += input.language
+                    queries += input.query
                     return RecipeImageSuggestionsDto(emptyList())
                 }
 
@@ -30,25 +32,35 @@ class RecipeImagesUseCaseTest {
             ImageSearchRequestDto("request-1", "pasta", language),
         )
         assertEquals(listOf("fr", "en", "en"), languages)
+        assertEquals(listOf("pasta", "pasta", "pasta"), queries)
     }
 
     @Test
-    fun `query keeps dish identity and distinctive ingredients within provider bounds`() {
+    fun `default query uses only the recipe title`() {
         val recipe =
             RecipeDto(
                 "recipe",
-                "Tarte citron",
+                "Cheese Naan maison",
                 30,
                 4,
                 ingredients =
-                    listOf("sel", "citron", "oeufs", "beurre", "farine", "sucre").map {
+                    listOf("levure sèche", "sucre en poudre", "lait").map {
                         RecipeIngredientDto(name = it, qty = 1.0, unit = "")
                     },
-                steps = emptyList(),
+                steps =
+                    listOf(RecipeStepDto("Mélanger la levure et le lait puis cuire à la poêle.")),
             )
-        assertEquals("Tarte citron oeufs beurre farine recette", recipeImageQuery(recipe, "fr"))
-        assertTrue(
-            recipeImageQuery(recipe.copy(name = "Very long dish ".repeat(100)), "en").length <= 400
+        assertEquals("Cheese Naan maison", recipeImageQuery(recipe))
+        assertEquals("Lemon tart", recipeImageQuery(recipe.copy(name = "Lemon tart")))
+        assertEquals(
+            "Cheese Naan maison",
+            recipeImageQuery(recipe.copy(name = "  Cheese\nNaan\tmaison  ")),
         )
+        assertEquals("", recipeImageQuery(recipe.copy(name = "  ")))
+        assertEquals(
+            "dish ".repeat(49) + "dish",
+            recipeImageQuery(recipe.copy(name = "dish ".repeat(100))),
+        )
+        assertEquals("x".repeat(400), recipeImageQuery(recipe.copy(name = "x".repeat(500))))
     }
 }

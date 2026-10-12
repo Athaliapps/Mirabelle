@@ -45,6 +45,9 @@ class RecipeImageSearchServiceTest {
         transaction {
             SchemaUtils.create(
                 ImagesTable,
+                WinesTable,
+                DrinksTable,
+                CocktailsTable,
                 RecipesTable,
                 IngredientsTable,
                 IngredientAliasesTable,
@@ -158,6 +161,158 @@ class RecipeImageSearchServiceTest {
         )
         assertEquals(0, storage.rootDirectory.listFiles()!!.size)
     }
+
+    @Test
+    fun `replacement is conditional preserves recipe edits and is retry safe`() = runBlocking {
+        val recipe = recipes.insert(input)
+        val service = service()
+        val first = service.register(recipe.id, hit)
+        val initial = service.apply(recipe.id, first.id)
+        val oldId = requireNotNull(initial.image).id
+        recipes.update(
+            recipe.id,
+            input.copy(
+                name = "Updated title",
+                image = ImageRefDto(imageId = oldId),
+                imageOriginalUrl = hit.imageUrl,
+                imageSourceUrl = hit.pageUrl,
+            ),
+        )
+        val secondHit =
+            hit.copy(
+                imageUrl = "https://example.org/second.png",
+                pageUrl = "https://example.org/second",
+            )
+        val second = service.register(recipe.id, secondHit)
+        assertEquals(
+            "image_already_present",
+            assertFailsWith<ImageSearchFailure> { service.apply(recipe.id, second.id) }.code,
+        )
+        assertEquals(
+            "cover_changed",
+            assertFailsWith<ImageSearchFailure> { service.apply(recipe.id, second.id, "stale") }
+                .code,
+        )
+        val replaced = service.apply(recipe.id, second.id, oldId)
+        assertEquals("Updated title", replaced.name)
+        assertEquals(initial.ingredients, replaced.ingredients)
+        assertEquals(initial.steps, replaced.steps)
+        assertNotEquals(oldId, replaced.image?.id)
+        assertEquals(secondHit.pageUrl, replaced.imageSourceUrl)
+        assertEquals(secondHit.imageUrl, replaced.imageOriginalUrl)
+        assertEquals(replaced.image, service.apply(recipe.id, second.id, oldId).image)
+        assertEquals(1L, transaction { ImagesTable.selectAll().count() })
+        assertEquals(1, storage.rootDirectory.listFiles()!!.size)
+        // Previously chosen candidates can be selected again while their handles remain valid.
+        val restored = service.apply(recipe.id, first.id, replaced.image!!.id)
+        assertEquals(hit.imageUrl, restored.imageOriginalUrl)
+        assertEquals(1, storage.rootDirectory.listFiles()!!.size)
+    }
+
+    @Test
+    fun `new suggestions are allowed for a covered recipe without changing its image`() =
+        runBlocking {
+            transaction { SchemaUtils.create(ImageSearchMonths, ImageSearchRequests) }
+            val recipe = recipes.insert(input)
+            val initialService = service()
+            val initial =
+                initialService.apply(recipe.id, initialService.register(recipe.id, hit).id)
+            var providerCalls = 0
+            val search =
+                RecipeImageSearchService(
+                    recipes,
+                    images,
+                    storage,
+                    local =
+                        BraveImageSearch(
+                            apiKey = "test-key",
+                            storageAllowed = true,
+                            rowLocks = false,
+                            fetch = { _, _ ->
+                                providerCalls++
+                                """{"results":[]}"""
+                            },
+                        ),
+                )
+            assertTrue(
+                search
+                    .search(recipe.id, ImageSearchRequestDto("new-search-123", "tart", "en"))
+                    .candidates
+                    .isEmpty()
+            )
+            assertEquals(1, providerCalls)
+            assertEquals(initial.image, recipes.getById(recipe.id)!!.image)
+        }
+
+    @Test
+    fun `failed replacement retains old cover and media`() = runBlocking {
+        val recipe = recipes.insert(input)
+        val initialService = service()
+        val initial = initialService.apply(recipe.id, initialService.register(recipe.id, hit).id)
+        val failing = service { error("download failed") }
+        val next = failing.register(recipe.id, hit.copy(imageUrl = "https://example.org/next.png"))
+        assertFailsWith<IllegalStateException> {
+            failing.apply(recipe.id, next.id, initial.image!!.id)
+        }
+        assertEquals(initial.image, recipes.getById(recipe.id)!!.image)
+        assertEquals(1, storage.rootDirectory.listFiles()!!.size)
+    }
+
+    @Test
+    fun `concurrent replacement wins without leaking the losing download`() = runBlocking {
+        val recipe = recipes.insert(input)
+        val initialService = service()
+        val initial = initialService.apply(recipe.id, initialService.register(recipe.id, hit).id)
+        val oldId = initial.image!!.id
+        val other = images.insert(upload())
+        val competing = service {
+            recipes.replaceCover(
+                recipe.id,
+                other,
+                "https://example.org/winner",
+                "https://example.org/winner.png",
+                oldId,
+            )
+            upload()
+        }
+        val next =
+            competing.register(recipe.id, hit.copy(imageUrl = "https://example.org/loser.png"))
+        assertEquals(
+            "cover_changed",
+            assertFailsWith<ImageSearchFailure> { competing.apply(recipe.id, next.id, oldId) }.code,
+        )
+        assertEquals(other, recipes.getById(recipe.id)!!.image)
+        assertEquals(2L, transaction { ImagesTable.selectAll().count() })
+        assertEquals(2, storage.rootDirectory.listFiles()!!.size)
+    }
+
+    @Test
+    fun `replacing a cover does not remove media referenced by another recipe or step`() =
+        runBlocking {
+            val recipe = recipes.insert(input)
+            val service = service()
+            val initial = service.apply(recipe.id, service.register(recipe.id, hit).id)
+            val oldId = initial.image!!.id
+            val other =
+                recipes.insert(
+                    input.copy(
+                        image = ImageRefDto(imageId = oldId),
+                        steps =
+                            listOf(
+                                RecipeStepMutationDto(
+                                    "Keep this step photo",
+                                    images = listOf(ImageRefDto(imageId = oldId)),
+                                )
+                            ),
+                    )
+                )
+            val next =
+                service.register(recipe.id, hit.copy(imageUrl = "https://example.org/next.png"))
+            service.apply(recipe.id, next.id, oldId)
+            assertEquals(oldId, recipes.getById(other.id)!!.image!!.id)
+            assertEquals(oldId, recipes.getById(other.id)!!.steps.single().images.single().id)
+            assertEquals(2, storage.rootDirectory.listFiles()!!.size)
+        }
 
     @Test
     fun `import returns source and removable preview without saving media`() {

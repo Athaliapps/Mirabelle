@@ -425,22 +425,18 @@ Expected JSON shape:
     <string name="action_manage_account">Manage account</string>
     <string name="settings_manage_account_hint">Subscription, billing and account details</string>
     <string name="recipe_images_action">Find missing images (%1$s)</string>
-    <string name="recipe_images_title">Find missing recipe images</string>
-    <string name="recipe_images_hint">Review cover photos and their sources, then apply your selections. Only missing main images are filled; step images are not included.</string>
+    <string name="recipe_images_title">Photos for your recipes</string>
+    <string name="recipe_images_hint">Click a photo to save it as the cover. Recipes you leave untouched stay unchanged.</string>
     <string name="recipe_images_close">Done</string>
     <string name="recipe_images_search">Search this batch</string>
-    <string name="recipe_images_apply">Apply selected images</string>
-    <string name="recipe_images_stop">Stop</string>
+    <string name="recipe_images_stop">Stop searching</string>
     <string name="recipe_images_progress">%1$s / %2$s searched · %3$s saved</string>
     <string name="recipe_images_empty">No recipes without a cover in this batch.</string>
     <string name="recipe_images_query">Search terms</string>
     <string name="recipe_images_search_one">Search photos</string>
-    <string name="recipe_images_skip">Skip</string>
     <string name="recipe_images_source">View source</string>
-    <string name="recipe_images_select">Select</string>
     <string name="recipe_images_next">Next batch (%1$s remaining)</string>
     <string name="recipe_images_saved">Image saved.</string>
-    <string name="recipe_images_skipped">Skipped.</string>
     <string name="recipe_images_no_results">No photos found. Try different search terms.</string>
     <string name="recipe_images_already_present">This recipe already has a cover. It was kept.</string>
     <string name="recipe_images_deleted">This recipe was deleted.</string>
@@ -451,4 +447,11 @@ Expected JSON shape:
     <string name="recipe_images_failed">Could not complete this action. Retry or choose another photo.</string>
     <string name="settings_recipe_images_hint">Find and review cover photos for recipes without a main image. Step images are not included.</string>
     <string name="image_load_failed">Could not load image</string>
+    <string name="recipe_images_saving">Saving…</string>
+    <string name="recipe_images_save_photo">Save photo for %1$s: %2$s</string>
+    <string name="recipe_images_change">Change photo</string>
+    <string name="recipe_images_keep">Keep this photo</string>
+    <string name="recipe_images_current">Current photo</string>
+    <string name="recipe_images_cover_changed">The cover changed elsewhere. Review the current photo before choosing again.</string>
+    <string name="recipe_images_cover_refresh_failed">Could not check the current cover. Close and reopen this page before trying again.</string>
 </resources>

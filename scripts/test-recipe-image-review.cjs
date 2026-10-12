@@ -10,18 +10,22 @@ const labels =
         search: "Rechercher pour ce lot",
         settings: "Réglages",
         entry: "Trouver les images manquantes (2)",
-        select: "Choisir",
-        apply: "Appliquer les images choisies",
-        stop: "Arrêter",
+        save: "Enregistrer la photo pour ",
+        change: "Changer la photo",
+        keep: "Garder cette photo",
+        current: "Photo actuelle",
+        stop: "Arrêter la recherche",
         done: "Terminer",
       }
     : {
         search: "Search this batch",
         settings: "Settings",
         entry: "Find missing images (2)",
-        select: "Select",
-        apply: "Apply selected images",
-        stop: "Stop",
+        save: "Save photo for ",
+        change: "Change photo",
+        keep: "Keep this photo",
+        current: "Current photo",
+        stop: "Stop searching",
         done: "Done",
       };
 const output = path.resolve(__dirname, "../outputs/recipe-images", language);
@@ -115,15 +119,13 @@ fs.mkdirSync(output, { recursive: true });
       if (id === "covered-recipe")
         throw new Error("Missing step photos must not trigger search");
       return json({
-        candidates: [
-          {
-            id: "candidate-" + id,
-            title: "Published recipe photo",
+        candidates: [1, 2, 3].map((number) => ({
+            id: "candidate-" + id + "-" + number,
+            title: "Published recipe photo " + number,
             sourceUrl:
               "https://www.bbcgoodfood.com/recipes/ultimate-spaghetti-carbonara-recipe",
             previewUrl: "/api/recipe-images/candidates/" + id + "/preview",
-          },
-        ],
+          })),
       });
     }
     if (url.pathname.endsWith("/preview"))
@@ -146,10 +148,13 @@ fs.mkdirSync(output, { recursive: true });
           contentType: "application/json",
           body: JSON.stringify({ error: "download_failed" }),
         });
-      saves++;
       const r = recipes.find((x) => url.pathname.includes(x.id));
+      const input = route.request().postDataJSON();
+      if ((input.expectedImageId ?? null) !== (r.image?.id ?? null))
+        throw new Error("Save must send the cover ID that is being replaced");
+      saves++;
       r.image = {
-        id: "saved",
+        id: "saved-" + saves,
         url: "/api/recipe-images/candidates/recipe-1/preview",
       };
       return json(r);
@@ -215,43 +220,50 @@ fs.mkdirSync(output, { recursive: true });
   if (searches !== 2 || saves !== 0)
     throw new Error("Search must not save images");
   await page.screenshot({ path: path.join(output, "desktop.png") });
-  await page
-    .getByRole("button", { name: labels.select, exact: true })
-    .first()
-    .click({ force: true });
+  const photo = (number) => page.getByRole("button", {
+    name: labels.save + "Salmon with leeks" + (language === "fr" ? " : " : ": ") + "Published recipe photo " + number,
+    exact: true,
+  });
+  const savePhoto = async (number) => {
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/cover")),
+      photo(number).click({ force: true }),
+    ]);
+    await page.waitForTimeout(300);
+  };
+  await savePhoto(1);
+  if (saves !== 0 || searches !== 2) throw new Error("Failed save must retain choices without another search");
+  await savePhoto(1);
+  const change = () => page.getByRole("button", { name: labels.change, exact: true }).first();
+  await change().waitFor();
+  if (saves !== 1) throw new Error("Photo click must save immediately");
+  await page.screenshot({ path: path.join(output, "saved.png") });
+  await change().click({ force: true });
+  await page.getByRole("button", { name: labels.keep, exact: true }).waitFor();
+  if (searches !== 2 || saves !== 1) throw new Error("Changing must reopen existing choices without requests");
+  await photo(1).click({ force: true });
+  await page.waitForTimeout(200);
+  if (attempts !== 2) throw new Error("Current photo must not save again");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
-  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(output, "mobile.png") });
   await page.setViewportSize({ width: 1360, height: 1000 });
   await page.waitForTimeout(500);
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/cover")),
-    page
-      .getByRole("button", { name: labels.apply, exact: true })
-      .click({ force: true }),
-  ]);
-  await page.waitForTimeout(500);
-  if (saves !== 0 || searches !== 2)
-    throw new Error(
-      "A failed save must preserve selection without re-searching",
-    );
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/cover")),
-    page
-      .getByRole("button", { name: labels.apply, exact: true })
-      .click({ force: true }),
-  ]);
-  await page.waitForTimeout(500);
-  if (saves !== 1) throw new Error("Only selected image should be saved");
-  await page.screenshot({ path: path.join(output, "saved.png") });
+  await savePhoto(2);
+  if (saves !== 2 || searches !== 2) throw new Error("Replacement must save without re-searching");
+  await change().waitFor();
+  await change().click({ force: true });
+  await page.getByRole("button", { name: labels.keep, exact: true }).click({ force: true });
+  await change().waitFor();
+  if (saves !== 2) throw new Error("Keep this photo must not issue a save");
+  await page.screenshot({ path: path.join(output, "changed.png") });
   await page
     .getByRole("button", { name: labels.done, exact: true })
     .click({ force: true });
   await page.waitForURL("**/#/settings");
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(
-    "Verified cancellation, resume, selection, responsive retention, failed save and retry.",
+    "Verified cancellation, immediate saving, retry, change/keep, conditional replacement and responsive retention.",
     { language, searches, saves, attempts },
   );
 

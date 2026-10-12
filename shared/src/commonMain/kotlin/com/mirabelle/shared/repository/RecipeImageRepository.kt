@@ -16,7 +16,11 @@ interface RecipeImageRepository {
 
     suspend fun search(recipeId: String, input: ImageSearchRequestDto): RecipeImageSuggestionsDto
 
-    suspend fun apply(recipeId: String, candidateId: String): RecipeDto
+    suspend fun apply(
+        recipeId: String,
+        candidateId: String,
+        expectedImageId: String? = null,
+    ): RecipeDto
 }
 
 class KtorRecipeImageRepository(private val http: HttpClient, private val baseUrl: String) :
@@ -29,8 +33,12 @@ class KtorRecipeImageRepository(private val http: HttpClient, private val baseUr
         input: ImageSearchRequestDto,
     ): RecipeImageSuggestionsDto = request("/api/recipes/$recipeId/image-suggestions", input)
 
-    override suspend fun apply(recipeId: String, candidateId: String): RecipeDto =
-        request("/api/recipes/$recipeId/cover", ApplyRecipeImageDto(candidateId))
+    override suspend fun apply(
+        recipeId: String,
+        candidateId: String,
+        expectedImageId: String?,
+    ): RecipeDto =
+        request("/api/recipes/$recipeId/cover", ApplyRecipeImageDto(candidateId, expectedImageId))
 
     private suspend inline fun <reified T, reified B> request(path: String, body: B): T {
         val response =

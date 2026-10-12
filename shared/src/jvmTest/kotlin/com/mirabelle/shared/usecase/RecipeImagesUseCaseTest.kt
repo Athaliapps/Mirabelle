@@ -23,8 +23,11 @@ class RecipeImagesUseCaseTest {
                     return RecipeImageSuggestionsDto(emptyList())
                 }
 
-                override suspend fun apply(recipeId: String, candidateId: String): RecipeDto =
-                    error("not used")
+                override suspend fun apply(
+                    recipeId: String,
+                    candidateId: String,
+                    expectedImageId: String?,
+                ): RecipeDto = error("not used")
             }
         val useCase = RecipeImagesUseCase(repository)
         for (language in listOf("fr", "en", "es")) useCase.search(
@@ -33,6 +36,20 @@ class RecipeImagesUseCaseTest {
         )
         assertEquals(listOf("fr", "en", "en"), languages)
         assertEquals(listOf("pasta", "pasta", "pasta"), queries)
+    }
+
+    @Test
+    fun `cover request keeps old clients compatible and transmits replacement precondition`() {
+        val json = kotlinx.serialization.json.Json
+        val old = json.decodeFromString<ApplyRecipeImageDto>("""{"candidateId":"photo"}""")
+        assertNull(old.expectedImageId)
+        val replacement = ApplyRecipeImageDto("photo", "previous-cover")
+        assertEquals(
+            replacement,
+            json.decodeFromString<ApplyRecipeImageDto>(
+                json.encodeToString(ApplyRecipeImageDto.serializer(), replacement)
+            ),
+        )
     }
 
     @Test

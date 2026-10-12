@@ -31,10 +31,12 @@ fun Route.recipeImageRoutes(service: RecipeImageSearchService) {
     }
     post("/api/recipes/{id}/cover") {
         call.handle {
+            val input = call.receive<ApplyRecipeImageDto>()
             call.respond(
                 service.apply(
                     requireNotNull(call.parameters["id"]),
-                    call.receive<ApplyRecipeImageDto>().candidateId,
+                    input.candidateId,
+                    input.expectedImageId,
                 )
             )
         }

@@ -13,44 +13,78 @@ data class ImageReviewRow(
     val recipe: RecipeDto,
     val query: String,
     val candidates: List<RecipeImageCandidateDto> = emptyList(),
-    val selected: String? = null,
+    val savingCandidate: String? = null,
+    val searching: Boolean = false,
+    val editing: Boolean = false,
+    val savedCandidate: String? = null,
+    val focusChange: Boolean = false,
     val outcome: String? = null,
     val searched: Boolean = false,
-)
+) {
+    val finished: Boolean
+        get() =
+            (recipe.image != null && !editing) ||
+                outcome in setOf("image_already_present", "recipe_deleted", "cover_refresh_failed")
+}
 
 data class ImageReviewState(
     val rows: List<ImageReviewRow> = emptyList(),
-    val busy: Boolean = false,
-    val activeId: String? = null,
+    val loading: Boolean = false,
+    val searching: Boolean = false,
     val error: String? = null,
     val available: Boolean = false,
     val remaining: Int = 0,
-)
+) {
+    val saving: Boolean
+        get() = rows.any { it.savingCandidate != null }
+}
 
-class RecipeImageSearchViewModel(
-    private val recipes: GetRecipesUseCase,
+class RecipeImageSearchViewModel
+internal constructor(
+    private val getRecipes: suspend () -> List<RecipeDto>,
     private val images: RecipeImagesUseCase,
+    private val scope: CoroutineScope?,
 ) : ViewModel() {
+    constructor(
+        recipes: GetRecipesUseCase,
+        images: RecipeImagesUseCase,
+    ) : this({ recipes() }, images, null)
+
+    private val workScope
+        get() = scope ?: viewModelScope
+
     private val mutable = MutableStateFlow(ImageReviewState())
     val state = mutable.asStateFlow()
     private val seen = mutableSetOf<String>()
-    private var job: Job? = null
+    private var searchJob: Job? = null
+    private val saveJobs = mutableListOf<Job>()
+    private var generation = 0
+    private var searchGeneration = 0
     private var language = "en"
     private var initialized = false
 
     fun load(language: String, next: Boolean = false) {
-        if (state.value.busy || (!next && initialized && this.language == language)) return
+        if (
+            state.value.loading ||
+                state.value.searching ||
+                state.value.saving ||
+                (!next && initialized && this.language == language)
+        )
+            return
         this.language = language
-        if (next) seen.addAll(state.value.rows.map { it.recipe.id })
-        job =
-            viewModelScope.launch {
-                mutable.update { it.copy(busy = true, error = null) }
+        val previousIds = if (next) state.value.rows.map { it.recipe.id }.toSet() else emptySet()
+        val session = generation
+        mutable.update { it.copy(loading = true, error = null) }
+        searchJob =
+            workScope.launch {
                 try {
                     val missing =
-                        recipes()
-                            .filter { it.image == null && it.id !in seen }
+                        getRecipes()
+                            .filter { it.image == null && it.id !in seen && it.id !in previousIds }
                             .sortedBy { it.name.lowercase() }
                     val status = images.status()
+                    if (generation != session) return@launch
+                    seen.addAll(previousIds)
                     initialized = true
                     mutable.value =
                         ImageReviewState(
@@ -63,9 +97,9 @@ class RecipeImageSearchViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    mutable.update { it.copy(error = "unavailable") }
+                    if (generation == session) mutable.update { it.copy(error = "unavailable") }
                 } finally {
-                    mutable.update { it.copy(busy = false) }
+                    if (generation == session) mutable.update { it.copy(loading = false) }
                 }
             }
     }
@@ -77,44 +111,74 @@ class RecipeImageSearchViewModel(
     }
 
     fun query(id: String, text: String) {
-        if (!state.value.busy) row(id) { it.copy(query = text.take(400)) }
-    }
-
-    fun select(id: String, candidate: String?) {
-        if (!state.value.busy)
+        if (!state.value.loading)
             row(id) {
-                it.copy(selected = candidate, outcome = if (candidate == null) "skipped" else null)
+                if (it.searching || it.savingCandidate != null || it.finished) it
+                else it.copy(query = text.take(400))
             }
     }
 
+    fun changePhoto(id: String, editing: Boolean) {
+        if (state.value.loading) return
+        row(id) {
+            if (
+                it.recipe.image == null ||
+                    it.searching ||
+                    it.savingCandidate != null ||
+                    it.outcome in setOf("recipe_deleted", "cover_refresh_failed")
+            )
+                it
+            else it.copy(editing = editing, focusChange = !editing)
+        }
+    }
+
+    fun focusHandled(id: String) {
+        row(id) { it.copy(focusChange = false) }
+    }
+
     fun search(id: String? = null) {
-        if (state.value.busy || !state.value.available) return
-        job =
-            viewModelScope.launch {
-                mutable.update { it.copy(busy = true, error = null) }
+        if (state.value.loading || state.value.searching || !state.value.available) return
+        val ids =
+            state.value.rows
+                .filter {
+                    !it.finished &&
+                        it.savingCandidate == null &&
+                        it.query.isNotBlank() &&
+                        (if (id != null) it.recipe.id == id else !it.searched)
+                }
+                .map { it.recipe.id }
+        if (ids.isEmpty()) return
+        val session = generation
+        val request = ++searchGeneration
+        mutable.update { it.copy(searching = true, error = null) }
+        searchJob =
+            workScope.launch {
                 try {
-                    val rows =
-                        state.value.rows.filter {
-                            if (id != null) it.recipe.id == id
-                            else !it.searched && it.outcome != "skipped"
-                        }
-                    for ((index, item) in rows.withIndex()) {
+                    for ((index, recipeId) in ids.withIndex()) {
                         if (index > 0) delay(6_100)
                         ensureActive()
-                        mutable.update { it.copy(activeId = item.recipe.id) }
+                        val item = state.value.rows.find { it.recipe.id == recipeId } ?: continue
+                        if (item.finished || item.savingCandidate != null || item.query.isBlank())
+                            continue
+                        row(recipeId) { it.copy(searching = true, outcome = null) }
                         try {
-                            val requestId =
-                                Random.nextLong().toString(16) + Random.nextLong().toString(16)
                             val result =
                                 images.search(
-                                    item.recipe.id,
-                                    ImageSearchRequestDto(requestId, item.query, language),
+                                    recipeId,
+                                    ImageSearchRequestDto(
+                                        Random.nextLong().toString(16) +
+                                            Random.nextLong().toString(16),
+                                        item.query,
+                                        language,
+                                    ),
                                 )
-                            row(item.recipe.id) {
+                            ensureActive()
+                            if (generation != session || searchGeneration != request) return@launch
+                            row(recipeId) {
                                 it.copy(
                                     candidates = result.candidates,
-                                    selected = null,
                                     searched = true,
+                                    searching = false,
                                     outcome =
                                         if (result.candidates.isEmpty()) "no_results" else null,
                                 )
@@ -122,8 +186,9 @@ class RecipeImageSearchViewModel(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            if (generation != session || searchGeneration != request) return@launch
                             val code = (e as? RecipeImageException)?.code ?: "unavailable"
-                            row(item.recipe.id) { it.copy(outcome = code) }
+                            row(recipeId) { it.copy(outcome = code, searching = false) }
                             if (
                                 code in setOf("rate_limited", "budget_exhausted", "not_configured")
                             ) {
@@ -135,55 +200,102 @@ class RecipeImageSearchViewModel(
                         }
                     }
                 } finally {
-                    mutable.update { it.copy(busy = false, activeId = null) }
+                    if (generation == session && searchGeneration == request)
+                        mutable.update {
+                            it.copy(
+                                searching = false,
+                                rows = it.rows.map { row -> row.copy(searching = false) },
+                            )
+                        }
                 }
             }
     }
 
-    fun apply() {
-        if (state.value.busy) return
-        job =
-            viewModelScope.launch {
-                mutable.update { it.copy(busy = true) }
+    fun save(id: String, candidate: String) {
+        val item = state.value.rows.find { it.recipe.id == id } ?: return
+        if (
+            state.value.loading ||
+                item.finished ||
+                item.searching ||
+                item.savingCandidate != null ||
+                item.outcome == "candidate_expired" ||
+                item.savedCandidate == candidate ||
+                item.candidates.none { it.id == candidate }
+        )
+            return
+        val session = generation
+        // Lock synchronously before launching: rapid clicks must produce only one request.
+        row(id) { it.copy(savingCandidate = candidate, outcome = null) }
+        saveJobs.removeAll { it.isCompleted }
+        saveJobs +=
+            workScope.launch {
                 try {
-                    for (item in
-                        state.value.rows.filter { it.selected != null && it.outcome != "saved" }) {
-                        ensureActive()
-                        mutable.update { it.copy(activeId = item.recipe.id) }
-                        try {
-                            images.apply(item.recipe.id, requireNotNull(item.selected))
-                            row(item.recipe.id) {
-                                it.copy(
-                                    outcome = "saved",
-                                    selected = null,
-                                    candidates = emptyList(),
-                                )
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            row(item.recipe.id) {
-                                it.copy(
-                                    outcome =
-                                        (e as? RecipeImageException)?.code ?: "download_failed"
-                                )
-                            }
+                    val recipe = images.apply(id, candidate, item.recipe.image?.id)
+                    if (generation == session)
+                        row(id) {
+                            it.copy(
+                                recipe = recipe,
+                                outcome = "saved",
+                                savingCandidate = null,
+                                savedCandidate = candidate,
+                                editing = false,
+                                focusChange = true,
+                            )
                         }
-                    }
-                } finally {
-                    mutable.update { it.copy(busy = false, activeId = null) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (generation != session) return@launch
+                    val code = (e as? RecipeImageException)?.code ?: "download_failed"
+                    if (code == "cover_changed") {
+                        // Keep the row locked until fresh server truth is available. Never retry a
+                        // conflict automatically.
+                        try {
+                            val current = getRecipes().find { it.id == id }
+                            if (generation == session)
+                                row(id) {
+                                    it.copy(
+                                        recipe = current ?: it.recipe,
+                                        savingCandidate = null,
+                                        savedCandidate = null,
+                                        editing = current?.image == null,
+                                        outcome =
+                                            if (current == null) "recipe_deleted"
+                                            else "cover_changed",
+                                    )
+                                }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            if (generation == session)
+                                row(id) {
+                                    it.copy(
+                                        savingCandidate = null,
+                                        editing = false,
+                                        outcome = "cover_refresh_failed",
+                                    )
+                                }
+                        }
+                    } else row(id) { it.copy(outcome = code, savingCandidate = null) }
                 }
             }
     }
 
     fun close() {
-        job?.cancel()
+        generation++
+        cancel()
+        saveJobs.forEach { it.cancel() }
+        saveJobs.clear()
         initialized = false
         seen.clear()
         mutable.value = ImageReviewState()
     }
 
     fun cancel() {
-        job?.cancel()
+        searchGeneration++
+        searchJob?.cancel()
+        mutable.update {
+            it.copy(searching = false, rows = it.rows.map { row -> row.copy(searching = false) })
+        }
     }
 }

@@ -27,7 +27,6 @@ class RecipeImageSearchService(
 
     suspend fun search(id: String, input: ImageSearchRequestDto): RecipeImageSuggestionsDto {
         val recipe = recipes.getById(id) ?: throw ImageSearchFailure("recipe_deleted", 404)
-        if (recipe.image != null) throw ImageSearchFailure("image_already_present", 409)
         val result = remote?.searchImages(input) ?: local.search("self-hosted", input)
         return RecipeImageSuggestionsDto(result.results.map { register(id, it) })
     }
@@ -63,7 +62,7 @@ class RecipeImageSearchService(
         return images.insert(download(candidate.hit.imageUrl))
     }
 
-    suspend fun apply(recipeId: String, id: String): RecipeDto =
+    suspend fun apply(recipeId: String, id: String, expectedImageId: String? = null): RecipeDto =
         withContext(Dispatchers.IO) {
             val candidate = candidate(id)
             if (candidate.owner != recipeId) throw ImageSearchFailure("invalid_candidate", 400)
@@ -76,22 +75,25 @@ class RecipeImageSearchService(
                         existing.imageSourceUrl == candidate.hit.pageUrl
                 )
                     return@withContext existing
-                throw ImageSearchFailure("image_already_present", 409)
             }
+            val conflict = if (expectedImageId == null) "image_already_present" else "cover_changed"
+            if (existing.image?.id != expectedImageId) throw ImageSearchFailure(conflict, 409)
             val image = images.insert(download(candidate.hit.imageUrl))
             var attached = false
             try {
                 attached =
-                    recipes.attachMissingCover(
+                    recipes.replaceCover(
                         recipeId,
                         image,
                         candidate.hit.pageUrl,
                         candidate.hit.imageUrl,
+                        expectedImageId,
                     )
-                if (!attached) throw ImageSearchFailure("image_already_present", 409)
+                if (!attached) throw ImageSearchFailure(conflict, 409)
             } finally {
                 if (!attached) images.deleteUnattached(image.id)
             }
+            expectedImageId?.let { images.deleteIfUnreferenced(it) }
             recipes.getById(recipeId) ?: throw ImageSearchFailure("recipe_deleted", 404)
         }
 

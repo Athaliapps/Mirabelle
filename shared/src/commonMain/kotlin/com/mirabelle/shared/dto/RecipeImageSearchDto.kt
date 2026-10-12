@@ -42,6 +42,7 @@ data class RecipeImageCandidateDto(
 
 @Serializable data class RecipeImageSuggestionsDto(val candidates: List<RecipeImageCandidateDto>)
 
-@Serializable data class ApplyRecipeImageDto(val candidateId: String)
+@Serializable
+data class ApplyRecipeImageDto(val candidateId: String, val expectedImageId: String? = null)
 
 @Serializable data class ImageSearchErrorDto(val error: String)

@@ -359,22 +359,18 @@ Forme JSON attendue :
     <string name="action_manage_account">Gérer mon compte</string>
     <string name="settings_manage_account_hint">Abonnement, facturation et informations du compte</string>
     <string name="recipe_images_action">Trouver les images manquantes (%1$s)</string>
-    <string name="recipe_images_title">Trouver les images des recettes</string>
-    <string name="recipe_images_hint">Vérifiez les photos de couverture et leurs sources, puis appliquez vos choix. Seules les images principales manquantes sont ajoutées ; les images des étapes ne sont pas concernées.</string>
+    <string name="recipe_images_title">Des photos pour vos recettes</string>
+    <string name="recipe_images_hint">Cliquez sur une photo pour l’enregistrer comme couverture. Les recettes laissées de côté ne sont pas modifiées.</string>
     <string name="recipe_images_close">Terminer</string>
     <string name="recipe_images_search">Rechercher pour ce lot</string>
-    <string name="recipe_images_apply">Appliquer les images choisies</string>
-    <string name="recipe_images_stop">Arrêter</string>
+    <string name="recipe_images_stop">Arrêter la recherche</string>
     <string name="recipe_images_progress">%1$s / %2$s recherchées · %3$s enregistrées</string>
     <string name="recipe_images_empty">Aucune recette sans image dans ce lot.</string>
     <string name="recipe_images_query">Termes de recherche</string>
     <string name="recipe_images_search_one">Rechercher des photos</string>
-    <string name="recipe_images_skip">Ignorer</string>
     <string name="recipe_images_source">Voir la source</string>
-    <string name="recipe_images_select">Choisir</string>
     <string name="recipe_images_next">Lot suivant (%1$s restantes)</string>
     <string name="recipe_images_saved">Image enregistrée.</string>
-    <string name="recipe_images_skipped">Ignorée.</string>
     <string name="recipe_images_no_results">Aucune photo trouvée. Essayez d’autres termes.</string>
     <string name="recipe_images_already_present">Cette recette a déjà une image. Elle a été conservée.</string>
     <string name="recipe_images_deleted">Cette recette a été supprimée.</string>
@@ -385,4 +381,11 @@ Forme JSON attendue :
     <string name="recipe_images_failed">Cette action a échoué. Réessayez ou choisissez une autre photo.</string>
     <string name="settings_recipe_images_hint">Recherchez et vérifiez les photos de couverture des recettes sans image principale. Les images des étapes ne sont pas concernées.</string>
     <string name="image_load_failed">Impossible de charger l’image</string>
+    <string name="recipe_images_saving">Enregistrement…</string>
+    <string name="recipe_images_save_photo">Enregistrer la photo pour %1$s : %2$s</string>
+    <string name="recipe_images_change">Changer la photo</string>
+    <string name="recipe_images_keep">Garder cette photo</string>
+    <string name="recipe_images_current">Photo actuelle</string>
+    <string name="recipe_images_cover_changed">La couverture a été modifiée ailleurs. Vérifiez la photo actuelle avant de choisir à nouveau.</string>
+    <string name="recipe_images_cover_refresh_failed">Impossible de vérifier la couverture actuelle. Fermez cette page et rouvrez-la avant de réessayer.</string>
 </resources>

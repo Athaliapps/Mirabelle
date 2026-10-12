@@ -9,7 +9,8 @@ class RecipeImagesUseCase(private val repository: RecipeImageRepository) {
     suspend fun search(id: String, request: ImageSearchRequestDto) =
         repository.search(id, request.copy(language = if (request.language == "fr") "fr" else "en"))
 
-    suspend fun apply(id: String, candidate: String) = repository.apply(id, candidate)
+    suspend fun apply(id: String, candidate: String, expectedImageId: String? = null) =
+        repository.apply(id, candidate, expectedImageId)
 }
 
 fun recipeImageQuery(recipe: RecipeDto): String =

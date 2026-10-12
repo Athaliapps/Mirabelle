@@ -104,8 +104,20 @@ class RecipeDao(private val imageStorage: ImageStorage) {
         image: com.mirabelle.shared.dto.ImageDto,
         pageUrl: String,
         originalUrl: String,
+    ): Boolean = replaceCover(id, image, pageUrl, originalUrl, null)
+
+    fun replaceCover(
+        id: String,
+        image: com.mirabelle.shared.dto.ImageDto,
+        pageUrl: String,
+        originalUrl: String,
+        expectedImageId: String?,
     ): Boolean = transaction {
-        RecipesTable.update({ (RecipesTable.id eq id) and RecipesTable.imageId.isNull() }) {
+        RecipesTable.update({
+            (RecipesTable.id eq id) and
+                (if (expectedImageId == null) RecipesTable.imageId.isNull()
+                else RecipesTable.imageId eq expectedImageId)
+        }) {
             it[imageId] = image.id
             it[imageSourceUrl] = pageUrl
             it[imageOriginalUrl] = originalUrl

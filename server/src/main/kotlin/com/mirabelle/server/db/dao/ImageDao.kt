@@ -1,6 +1,6 @@
 package com.mirabelle.server.db.dao
 
-import com.mirabelle.server.db.tables.ImagesTable
+import com.mirabelle.server.db.tables.*
 import com.mirabelle.server.images.ImageStorage
 import com.mirabelle.server.images.UploadedImagePart
 import com.mirabelle.shared.dto.ImageDto
@@ -25,6 +25,16 @@ class ImageDao(private val imageStorage: ImageStorage) {
 
     fun deleteUnattached(id: String) = transaction {
         MediaResolver(imageStorage).deleteAll(setOf(id))
+    }
+
+    fun deleteIfUnreferenced(id: String) = transaction {
+        val referenced =
+            RecipesTable.selectAll().where { RecipesTable.imageId eq id }.any() ||
+                StepImagesTable.selectAll().where { StepImagesTable.imageId eq id }.any() ||
+                WinesTable.selectAll().where { WinesTable.imageId eq id }.any() ||
+                DrinksTable.selectAll().where { DrinksTable.imageId eq id }.any() ||
+                CocktailsTable.selectAll().where { CocktailsTable.imageId eq id }.any()
+        if (!referenced) MediaResolver(imageStorage).deleteAll(setOf(id))
     }
 
     private fun insertStoredImage(image: com.mirabelle.server.images.StoredImageFile): ImageDto {

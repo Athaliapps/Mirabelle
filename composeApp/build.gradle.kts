@@ -54,6 +54,7 @@ kotlin {
             // Serialization
             implementation(libs.kotlinx.serialization.json)
         }
+        commonTest.dependencies { implementation(libs.kotlin.test) }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.activity.compose)

@@ -359,4 +359,7 @@ Forma JSON esperada:
     <string name="action_manage_account">Gestionar mi cuenta</string>
     <string name="settings_manage_account_hint">Suscripción, facturación y datos de la cuenta</string>
     <string name="image_load_failed">No se pudo cargar la imagen</string>
+    <string name="drink_enrich_help">Introduce un nombre de bebida o productor. Revisa las sugerencias de IA antes de aplicarlas.</string>
+    <string name="drink_enrich_validation">Introduce un nombre de bebida o productor y limita los detalles a 12.000 caracteres.</string>
+    <string name="drink_enrich_error">No se pudo rellenar esta bebida con IA. Inténtalo de nuevo en un momento.</string>
 </resources>

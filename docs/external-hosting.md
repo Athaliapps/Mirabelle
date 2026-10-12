@@ -62,8 +62,8 @@ Both settings require external-JWT mode. Mirabelle exchanges its tenant identity
 credential for a short-lived service token, caches it briefly, and sends typed request/response JSON.
 Clients continue to call Mirabelle only; they never receive external credentials or select a gateway.
 
-The gateway covers wine enrichment, bottle-label photo recognition, and recipe wine-pairing notes.
-Wine enrichment uses `/v1/ai/v1/wine/enrich`; photo and pairing prompts/schemas use
+The gateway covers wine and drink enrichment, bottle-label photo recognition, and recipe wine-pairing notes.
+Wine enrichment uses `/v1/ai/v1/wine/enrich`; drink, photo and pairing prompts/schemas use
 `/v1/ai/v1/completions` with operations `wine_photo_recognition` and `recipe_wine_pairing`.
 The service-token exchange must issue the `ai:features:v1` scope for those completion operations.
 The host chooses the provider/model and enforces one shared monthly allowance; the runtime needs
@@ -79,3 +79,17 @@ preserve the SQLite database and image directory across image replacements.
 Never place external identity credentials or AI secrets in client modules, frontend bundles, source
 control, image layers, or logs. Keep Basic and OIDC available for ordinary self-hosted deployments;
 enabling external hosting must not change their behavior.
+
+## Drink AI autofill
+
+The drink form supports **Fill with AI** using `POST /api/drinks/enrich`. A name or
+producer is required. The current drink fields and UI language go through the
+server; the response is a suggestion preview. Apply suggestions updates the form
+only, and the normal Save action persists it. Personal rating and photo are never
+suggested or replaced. Editing details invalidates pending suggestions.
+
+Standalone instances use the existing `MIRABELLE_AI_*` provider configuration.
+Managed instances send the `drink_enrichment` operation through the existing
+`/v1/ai/v1/completions` gateway. The Cloud control plane must allow this operation
+before upgrading tenant runtimes. It uses the existing shared AI allowance and
+provider configuration, without new secrets, database migrations, or gateway routes.

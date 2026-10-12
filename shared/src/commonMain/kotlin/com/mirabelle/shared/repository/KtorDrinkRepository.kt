@@ -2,11 +2,14 @@ package com.mirabelle.shared.repository
 
 import com.mirabelle.shared.dto.DeleteConflictDto
 import com.mirabelle.shared.dto.DrinkDto
+import com.mirabelle.shared.dto.DrinkEnrichmentRequestDto
+import com.mirabelle.shared.dto.DrinkEnrichmentResponseDto
 import com.mirabelle.shared.dto.DrinkMutationDto
 import com.mirabelle.shared.dto.ImageUploadDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -27,6 +30,22 @@ class KtorDrinkRepository(private val httpClient: HttpClient, private val baseUr
         prettyPrint = true
         isLenient = true
         ignoreUnknownKeys = true
+    }
+
+    override suspend fun enrichDrink(
+        request: DrinkEnrichmentRequestDto
+    ): DrinkEnrichmentResponseDto {
+        val response =
+            httpClient.post("$baseUrl/api/drinks/enrich") {
+                timeout {
+                    requestTimeoutMillis = 210_000
+                    socketTimeoutMillis = 210_000
+                }
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(request))
+            }
+        val bytes: ByteArray = response.body()
+        return json.decodeFromString<DrinkEnrichmentResponseDto>(bytes.decodeToString()).sanitized()
     }
 
     override suspend fun getDrinks(sort: String?): List<DrinkDto> {
@@ -91,6 +110,8 @@ class KtorDrinkRepository(private val httpClient: HttpClient, private val baseUr
 }
 
 interface DrinkRepository {
+    suspend fun enrichDrink(request: DrinkEnrichmentRequestDto): DrinkEnrichmentResponseDto
+
     suspend fun getDrinks(sort: String? = null): List<DrinkDto>
 
     suspend fun getDrink(id: String): DrinkDto

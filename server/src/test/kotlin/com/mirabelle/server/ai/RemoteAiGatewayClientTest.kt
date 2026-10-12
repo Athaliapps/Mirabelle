@@ -73,7 +73,9 @@ class RemoteAiGatewayClientTest {
                             )
                         completions += payload
                         val content =
-                            if (payload.operation == "recipe_wine_pairing")
+                            if (payload.operation == "drink_enrichment")
+                                "{\"name\":\"Gin\",\"abv\":40}"
+                            else if (payload.operation == "recipe_wine_pairing")
                                 "{\"notes\":\"Loire white\"}"
                             else
                                 "{\"candidates\":[],\"extracted\":{\"name\":\"Sancerre\"},\"warnings\":[]}"
@@ -139,11 +141,21 @@ class RemoteAiGatewayClientTest {
                     ?.name,
             )
             assertEquals(
-                listOf("recipe_wine_pairing", "wine_photo_recognition"),
+                40.0,
+                service
+                    .enrichDrink(com.mirabelle.shared.dto.DrinkEnrichmentRequestDto(name = "Gin"))
+                    .abv,
+            )
+            assertEquals(
+                listOf("recipe_wine_pairing", "wine_photo_recognition", "drink_enrichment"),
                 completions.map { it.operation },
             )
             assertTrue(
-                completions.last().messages.toString().contains("data:image/jpeg;base64,AQID")
+                completions
+                    .single { it.operation == "wine_photo_recognition" }
+                    .messages
+                    .toString()
+                    .contains("data:image/jpeg;base64,AQID")
             )
             assertTrue(completions.all { it.tenantId == "018f3b3f-47ca-7f89-88aa-35f747a7a321" })
             assertEquals(1, tokenExchanges.get())

@@ -454,4 +454,7 @@ Expected JSON shape:
     <string name="recipe_images_current">Current photo</string>
     <string name="recipe_images_cover_changed">The cover changed elsewhere. Review the current photo before choosing again.</string>
     <string name="recipe_images_cover_refresh_failed">Could not check the current cover. Close and reopen this page before trying again.</string>
+    <string name="drink_enrich_help">Enter a drink name or producer. Review AI suggestions before applying them.</string>
+    <string name="drink_enrich_validation">Enter a drink name or producer and keep the details under 12,000 characters.</string>
+    <string name="drink_enrich_error">Could not fill this drink with AI. Please try again shortly.</string>
 </resources>

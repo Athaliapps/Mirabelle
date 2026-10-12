@@ -110,6 +110,7 @@ val appModule = module {
             createDrink = get(),
             updateDrink = get(),
             deleteDrink = get(),
+            enrichDrink = get(),
         )
     }
     viewModel { params ->

@@ -388,4 +388,7 @@ Forme JSON attendue :
     <string name="recipe_images_current">Photo actuelle</string>
     <string name="recipe_images_cover_changed">La couverture a été modifiée ailleurs. Vérifiez la photo actuelle avant de choisir à nouveau.</string>
     <string name="recipe_images_cover_refresh_failed">Impossible de vérifier la couverture actuelle. Fermez cette page et rouvrez-la avant de réessayer.</string>
+    <string name="drink_enrich_help">Saisissez un nom de boisson ou un producteur. Vérifiez les suggestions IA avant de les appliquer.</string>
+    <string name="drink_enrich_validation">Saisissez un nom de boisson ou un producteur et limitez les détails à 12 000 caractères.</string>
+    <string name="drink_enrich_error">Impossible de remplir cette boisson avec l’IA. Veuillez réessayer dans un instant.</string>
 </resources>

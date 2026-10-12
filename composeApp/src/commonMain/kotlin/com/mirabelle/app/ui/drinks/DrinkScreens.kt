@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mirabelle.app.i18n.LanguageState
 import com.mirabelle.app.i18n.asString
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.app.theme.Accent
@@ -56,6 +57,8 @@ import com.mirabelle.app.theme.NonAlcoholicDrinkColor
 import com.mirabelle.app.theme.RumColor
 import com.mirabelle.app.theme.TequilaColor
 import com.mirabelle.app.theme.WhiskeyColor
+import com.mirabelle.app.ui.components.AiEnrichmentReviewDialog
+import com.mirabelle.app.ui.components.AiFillButton
 import com.mirabelle.app.ui.components.DomainAccent
 import com.mirabelle.app.ui.components.EditorialDetailFact
 import com.mirabelle.app.ui.components.EditorialDetailHeader
@@ -69,6 +72,7 @@ import com.mirabelle.app.ui.components.EditorialNotesSection
 import com.mirabelle.app.ui.components.EditorialObjectCard
 import com.mirabelle.app.ui.components.EditorialPageScaffold
 import com.mirabelle.app.ui.components.EditorialSectionTitle
+import com.mirabelle.app.ui.components.EnrichmentChange
 import com.mirabelle.app.ui.components.ErrorCard
 import com.mirabelle.app.ui.components.MirabelleFilterPills
 import com.mirabelle.app.ui.components.MirabelleGrid
@@ -91,6 +95,7 @@ import mirabelle.composeapp.generated.resources.drink_delete_body
 import mirabelle.composeapp.generated.resources.drink_delete_title
 import mirabelle.composeapp.generated.resources.drink_empty_hint
 import mirabelle.composeapp.generated.resources.drink_empty_title
+import mirabelle.composeapp.generated.resources.drink_enrich_help
 import mirabelle.composeapp.generated.resources.drink_error_load
 import mirabelle.composeapp.generated.resources.drink_not_found_hint
 import mirabelle.composeapp.generated.resources.drink_not_found_title
@@ -112,21 +117,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-private val drinkCategories =
-    listOf(
-        "whiskey",
-        "rum",
-        "gin",
-        "tequila",
-        "brandy",
-        "liqueur",
-        "cocktail",
-        "beer",
-        "cider",
-        "non_alcoholic",
-        "other",
-    )
-
+private val drinkCategories = com.mirabelle.shared.dto.drinkCategoryCodes
 private val drinkSortOptions = listOf("category", "origin", "rating")
 
 @Composable
@@ -233,6 +224,41 @@ fun DrinkFormScreen(drinkId: String?, onDone: () -> Unit, onDeleted: () -> Unit 
 
     LaunchedEffect(drinkId) { viewModel.reload() }
 
+    val languageCode = LanguageState.current.code
+    state.enrichment?.let { suggestion ->
+        val changes = buildList {
+            fun addText(label: String, current: String, suggested: String?) {
+                if (!suggested.isNullOrBlank() && current.trim() != suggested.trim())
+                    add(EnrichmentChange(label, current.ifBlank { "—" }, suggested))
+            }
+            addText(stringResource(Res.string.field_name), state.name, suggestion.name)
+            addText(stringResource(Res.string.field_producer), state.producer, suggestion.producer)
+            suggestion.category
+                ?.takeIf { it != state.category }
+                ?.let { category ->
+                    addText(
+                        stringResource(Res.string.sort_type),
+                        categoryLabel(state.category),
+                        categoryLabel(category),
+                    )
+                }
+            addText(stringResource(Res.string.field_origin), state.origin, suggestion.origin)
+            suggestion.abv
+                ?.takeIf { it != state.abv.toDoubleOrNull() }
+                ?.let { abv ->
+                    addText(stringResource(Res.string.field_abv), state.abv, abv.formatNumber())
+                }
+            addText(stringResource(Res.string.field_pairings), state.pairings, suggestion.pairings)
+            addText(stringResource(Res.string.field_notes), state.notes, suggestion.notes)
+        }
+        AiEnrichmentReviewDialog(
+            changes,
+            suggestion.confidence,
+            suggestion.warnings,
+            viewModel::applyEnrichment,
+            viewModel::dismissEnrichment,
+        )
+    }
     val isEditing = drinkId != null
     EditorialFormScaffold(
         title =
@@ -264,6 +290,7 @@ fun DrinkFormScreen(drinkId: String?, onDone: () -> Unit, onDeleted: () -> Unit 
             onUpdate = viewModel::update,
             onPicked = viewModel::updateImage,
             onRemoveImage = viewModel::removeImage,
+            onEnrich = { viewModel.enrichWithAi(languageCode) },
         )
     }
 }
@@ -348,6 +375,7 @@ private fun DrinkFormContent(
     onUpdate: (DrinkFormState.() -> DrinkFormState) -> Unit,
     onPicked: (PickedImage) -> Unit,
     onRemoveImage: () -> Unit,
+    onEnrich: () -> Unit,
 ) {
     FormImageEditor(
         image = state.image,
@@ -372,6 +400,19 @@ private fun DrinkFormContent(
             onChange = { value -> onUpdate { copy(producer = value) } },
             label = stringResource(Res.string.field_producer),
         )
+        AiFillButton(
+            isLoading = state.isEnriching,
+            onClick = onEnrich,
+            enabled = !state.isSaving && !state.isLoading,
+        )
+        Text(
+            stringResource(Res.string.drink_enrich_help),
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = InkSecondary,
+        )
+        state.enrichmentError?.let {
+            Text(it.asString(), color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+        }
         CategoryPicker(selected = state.category, onSelected = { onUpdate { copy(category = it) } })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EditorialTextField(

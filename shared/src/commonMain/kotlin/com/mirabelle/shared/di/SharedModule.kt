@@ -37,6 +37,7 @@ import com.mirabelle.shared.usecase.DeleteDrinkUseCase
 import com.mirabelle.shared.usecase.DeleteMeasurementTokenUseCase
 import com.mirabelle.shared.usecase.DeleteRecipeUseCase
 import com.mirabelle.shared.usecase.DeleteWineUseCase
+import com.mirabelle.shared.usecase.EnrichDrinkUseCase
 import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
 import com.mirabelle.shared.usecase.EnrichWineUseCase
 import com.mirabelle.shared.usecase.ExchangeOidcLoginUseCase
@@ -135,6 +136,7 @@ val sharedModule = module {
     factory { UpdateWineUseCase(get()) }
     factory { DeleteWineUseCase(get()) }
     factory { EnrichWineUseCase(get()) }
+    factory { EnrichDrinkUseCase(get()) }
     factory { RecognizeWinePhotoUseCase(get()) }
     factory { MergeShoppingListUseCase(get()) }
     factory { GetShoppingStateUseCase(get()) }

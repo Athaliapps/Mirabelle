@@ -99,7 +99,7 @@ fun Application.module() {
             recipeImageSearch,
         )
         wineRoutes(wineDao, dinnerDao, wineEnrichmentService)
-        drinkRoutes(drinkDao, dinnerDao)
+        drinkRoutes(drinkDao, dinnerDao, wineEnrichmentService)
         cocktailRoutes(cocktailDao, recipeImportSettingsDao)
         shoppingRoutes(shoppingDao)
         dinnerRoutes(dinnerDao, cookingSessionDao)

@@ -28,6 +28,11 @@ Before cutting a release:
 
 ## Android Release
 
+Current private candidate: **0.2 / versionCode 3**. See the
+[15 October acceptance record](android-delivery-acceptance.md) for signed artifact hashes,
+physical-device results and open checks, and [signing recovery](android-signing-recovery.md)
+for the existing key. Both hosted OAuth registrations are deployed.
+
 Android release builds use `mirabelle.version` for `versionName` and
 `mirabelle.android.versionCode` for `versionCode`. CI should update `mirabelle.version` in its
 workspace before building release artifacts when a full `major.minor.build` version is needed.

@@ -6,6 +6,7 @@ import com.mirabelle.server.db.dao.DinnerDao
 import com.mirabelle.server.db.dao.WineDao
 import com.mirabelle.server.images.UploadedImagePart
 import com.mirabelle.server.observability.OperationalEvents
+import com.mirabelle.server.observability.recordAiFailure
 import com.mirabelle.server.plugins.requestIdOrNull
 import com.mirabelle.shared.dto.DeleteConflictDto
 import com.mirabelle.shared.dto.WineEnrichmentRequestDto
@@ -224,21 +225,6 @@ fun Route.wineRoutes(
             }
         }
     }
-}
-
-private fun OperationalEvents.recordAiFailure(
-    event: String,
-    requestId: String?,
-    exception: WineEnrichmentServiceException,
-) {
-    record(
-        event = event,
-        outcome =
-            if (exception.status == HttpStatusCode.TooManyRequests) "rate_limit" else "failure",
-        requestId = requestId,
-        status = exception.status.value,
-        detail = exception.message,
-    )
 }
 
 private data class WinePhotoRecognitionUpload(val image: UploadedImagePart, val language: String)

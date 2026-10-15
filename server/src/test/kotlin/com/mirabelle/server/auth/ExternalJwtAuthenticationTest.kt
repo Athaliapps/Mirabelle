@@ -358,13 +358,17 @@ class ExternalJwtAuthenticationTest {
             val auth = ExternalJwtAuthenticator(config(), HttpExternalJwksClient(http)) { clock }
             val header = HttpAuthHeader.Single("Bearer", token())
             // Even a valid key body from a failed HTTP response must not establish trust.
-            repeat(3) { assertFalse(auth.readiness()) }
+            repeat(3) {
+                assertFalse(auth.readiness())
+                clock += 10
+            }
             assertEquals(1, appender.list.count { it.level.toString() == "WARN" })
             assertTrue(
                 appender.list.single().formattedMessage.contains("category=http http_status=503")
             )
 
             mode = "good"
+            clock += 10
             assertTrue(auth.readiness())
             assertNotNull(auth.verifier(header))
             assertTrue(appender.list.last().formattedMessage.contains("jwks_refresh_recovered"))
@@ -395,6 +399,7 @@ class ExternalJwtAuthenticationTest {
                 assertNull(auth.verifier(header))
             }
             mode = "good"
+            clock += 10
             assertTrue(auth.readiness())
             assertNotNull(auth.verifier(header))
             assertTrue(appender.list.last().formattedMessage.contains("jwks_refresh_recovered"))
@@ -464,6 +469,7 @@ class ExternalJwtAuthenticationTest {
         assertEquals(HttpStatusCode.Unauthorized, request(origin = "wrong-origin").status)
 
         unavailable = false
+        currentTime += 10
         assertEquals(HttpStatusCode.OK, request().status)
         assertEquals(
             HttpStatusCode.Unauthorized,
@@ -479,6 +485,7 @@ class ExternalJwtAuthenticationTest {
         currentTime += 301
         assertUnavailable(request()) // expired keys are never accepted during the outage
         unavailable = false
+        currentTime += 10
         assertEquals(HttpStatusCode.OK, request().status)
         assertEquals(HttpStatusCode.Unauthorized, request(unknown).status)
     }
@@ -493,6 +500,30 @@ class ExternalJwtAuthenticationTest {
 
         assertEquals(20, verifiers.count { it != null })
         assertEquals(1, client.fetchCount.get())
+    }
+
+    @Test
+    fun concurrentFailedRefreshesShareOneTimeoutAndRecoverAfterCooldown() = runBlocking {
+        var clock = now
+        val client = FakeJwksClient(jwk(KeyId, keyPair), delayMillis = 25)
+        client.failure = true
+        val authenticator = ExternalJwtAuthenticator(config(), client) { clock }
+        val header = HttpAuthHeader.Single("Bearer", token())
+        val unavailable = AtomicInteger()
+
+        val results =
+            (1..100)
+                .map { async { authenticator.verifier(header) { unavailable.incrementAndGet() } } }
+                .awaitAll()
+
+        assertTrue(results.all { it == null })
+        assertEquals(100, unavailable.get())
+        assertEquals(1, client.fetchCount.get())
+        client.failure = false
+        assertNull(authenticator.verifier(header))
+        clock += 10
+        assertNotNull(authenticator.verifier(header))
+        assertEquals(2, client.fetchCount.get())
     }
 
     @Test

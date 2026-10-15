@@ -2,6 +2,8 @@ package com.mirabelle.server.ai
 
 import com.mirabelle.server.auth.ExternalJwtAuthConfig
 import com.mirabelle.server.auth.RemoteAiGatewayConfig
+import com.mirabelle.shared.dto.RemoteAiCompletionRequestDto
+import com.mirabelle.shared.dto.RemoteAiCompletionResponseDto
 import com.mirabelle.shared.dto.RemoteAiGatewayErrorDto
 import com.mirabelle.shared.dto.RemoteAiServiceTokenRequestDto
 import com.mirabelle.shared.dto.RemoteAiServiceTokenResponseDto
@@ -11,6 +13,7 @@ import com.mirabelle.shared.dto.WineEnrichmentRequestDto
 import com.mirabelle.shared.dto.WineEnrichmentResponseDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -24,6 +27,8 @@ import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 class RemoteAiGatewayClient(
     private val http: HttpClient,
@@ -63,6 +68,75 @@ class RemoteAiGatewayClient(
             )
         }
         return response.body<RemoteAiWineEnrichmentResponseDto>().result
+    }
+
+    suspend fun complete(
+        operation: String,
+        messages: JsonArray,
+        responseFormat: JsonObject,
+    ): String {
+        val token = serviceToken()
+        val response =
+            http.post("${gateway.url}/v1/ai/v1/completions") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    RemoteAiCompletionRequestDto(
+                        tenant.tenantId,
+                        UUID.randomUUID().toString(),
+                        operation,
+                        messages,
+                        responseFormat,
+                    )
+                )
+            }
+        if (response.status.value !in 200..299) {
+            val error =
+                runCatching {
+                        json.decodeFromString<RemoteAiGatewayErrorDto>(response.bodyAsText())
+                    }
+                    .getOrNull()
+            throw WineEnrichmentServiceException(
+                mapGatewayStatus(response.status),
+                gatewayErrorMessage(error?.error),
+            )
+        }
+        return response.body<RemoteAiCompletionResponseDto>().content
+    }
+
+    suspend fun imageSearchStatus(): com.mirabelle.shared.dto.ImageSearchStatusDto {
+        val token = serviceToken()
+        val response =
+            http.get("${gateway.url}/v1/ai/v1/images/status") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+            }
+        if (response.status.value !in 200..299)
+            throw com.mirabelle.server.images.ImageSearchFailure("gateway_unavailable")
+        return response.body()
+    }
+
+    suspend fun searchImages(
+        input: com.mirabelle.shared.dto.ImageSearchRequestDto
+    ): com.mirabelle.shared.dto.ImageSearchResultsDto {
+        val token = serviceToken()
+        val response =
+            http.post("${gateway.url}/v1/ai/v1/images/search") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    com.mirabelle.shared.dto.RemoteImageSearchRequestDto(tenant.tenantId, input)
+                )
+            }
+        if (response.status.value !in 200..299) {
+            val error =
+                runCatching { response.body<com.mirabelle.shared.dto.ImageSearchErrorDto>() }
+                    .getOrNull()
+            throw com.mirabelle.server.images.ImageSearchFailure(
+                error?.error ?: "gateway_unavailable",
+                response.status.value,
+            )
+        }
+        return response.body()
     }
 
     private suspend fun serviceToken(): CachedServiceToken {
@@ -111,7 +185,7 @@ class RemoteAiGatewayClient(
     private fun gatewayErrorMessage(code: String?): String =
         when (code) {
             "quota_exhausted" -> "Your monthly AI action quota has been used."
-            "access_required" -> "AI actions are not enabled for this hosted runtime."
+            "access_required" -> "Your account is not currently available for AI actions."
             "rate_limited" -> "Too many AI requests. Please wait and try again."
             "gateway_unavailable" -> "Mirabelle AI is temporarily paused."
             "request_in_progress" -> "This AI request is already in progress."

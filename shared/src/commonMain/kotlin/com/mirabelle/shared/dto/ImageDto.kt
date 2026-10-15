@@ -14,6 +14,7 @@ data class ImageUploadDto(
     val contentType: String,
     val bytes: ByteArray? = null,
     val sourceUrl: String? = null,
+    val candidateId: String? = null,
 )
 
 @Serializable data class ImageUrlImportRequestDto(val url: String)

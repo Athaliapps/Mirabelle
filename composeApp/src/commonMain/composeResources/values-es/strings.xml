@@ -362,4 +362,10 @@ Forma JSON esperada:
     <string name="settings_archive_file_error">No se pudo abrir o guardar el archivo. Inténtalo de nuevo.</string>
     <string name="settings_archive_too_large">Elige un archivo de menos de 100 MiB.</string>
     <string name="settings_archive_unavailable">El acceso a archivos todavía no está disponible en este dispositivo.</string>
+    <string name="image_load_failed">No se pudo cargar la imagen</string>
+    <string name="drink_enrich_help">Introduce un nombre de bebida o productor. Revisa las sugerencias de IA antes de aplicarlas.</string>
+    <string name="drink_enrich_validation">Introduce un nombre de bebida o productor y limita los detalles a 12.000 caracteres.</string>
+    <string name="drink_enrich_error">No se pudo rellenar esta bebida con IA. Inténtalo de nuevo en un momento.</string>
+    <string name="image_picker_error">No se pudo abrir la foto. Inténtalo de nuevo.</string>
+    <string name="image_picker_too_large">Elige una foto de menos de 12 MiB.</string>
 </resources>

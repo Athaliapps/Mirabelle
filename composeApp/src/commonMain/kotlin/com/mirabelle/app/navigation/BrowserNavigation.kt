@@ -11,6 +11,7 @@ expect fun replaceBrowserRoute(route: Route)
 fun Route.toBrowserPath(): String =
     when (this) {
         is Route.RecipeList -> "/recipes"
+        is Route.RecipeImages -> "/recipes/missing-images"
         is Route.ShoppingList -> "/shopping"
         is Route.WineCellar -> "/wines"
         is Route.DrinkCellar -> "/drinks"
@@ -53,6 +54,8 @@ fun routeFromBrowserPath(path: String?): Route? {
         parts == listOf("settings") -> Route.Settings
         parts == listOf("settings", "ingredients") -> Route.IngredientManagement
         parts == listOf("settings", "measurement-tokens") -> Route.MeasurementTokens
+        parts.size == 2 && parts[0] == "recipes" && parts[1] == "missing-images" ->
+            Route.RecipeImages
         parts.size == 2 && parts[0] == "recipes" && parts[1] == "new" -> Route.RecipeForm()
         parts.size == 2 && parts[0] == "wines" && parts[1] == "new" -> Route.WineForm()
         parts.size == 2 && parts[0] == "drinks" && parts[1] == "new" -> Route.DrinkForm()
@@ -82,6 +85,7 @@ fun routeFromBrowserPath(path: String?): Route? {
 fun Route.browserBackStack(): List<Route> =
     when (this) {
         is Route.RecipeList -> listOf(this)
+        is Route.RecipeImages -> listOf(Route.Settings, this)
         is Route.RecipeDetail -> listOf(Route.RecipeList, this)
         is Route.RecipeForm ->
             id?.let { listOf(Route.RecipeList, Route.RecipeDetail(it), this) }

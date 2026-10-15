@@ -52,6 +52,11 @@ fun AppNavHost(
     var dinnerDetailRefreshKey by remember { mutableIntStateOf(0) }
     var shoppingListRefreshKey by remember { mutableIntStateOf(0) }
 
+    val recipeImagesViewModel: com.mirabelle.app.ui.recipes.RecipeImageSearchViewModel =
+        org.koin.compose.viewmodel.koinViewModel(key = "recipe-images")
+    androidx.compose.runtime.LaunchedEffect(backStack.lastOrNull()) {
+        if (backStack.lastOrNull() != Route.RecipeImages) recipeImagesViewModel.close()
+    }
     NavDisplay(
         backStack = backStack,
         transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
@@ -65,6 +70,15 @@ fun AppNavHost(
                         onRecipeTap = { recipeId -> backStack.add(Route.RecipeDetail(recipeId)) },
                         onNewRecipe = { backStack.add(Route.RecipeForm(null)) },
                         onEdit = { recipeId -> backStack.add(Route.RecipeForm(recipeId)) },
+                    )
+                }
+                entry<Route.RecipeImages> {
+                    com.mirabelle.app.ui.recipes.RecipeImageSearchScreen(
+                        viewModel = recipeImagesViewModel,
+                        onDone = {
+                            backStack.removeLastOrNull()
+                            recipeListRefreshKey++
+                        },
                     )
                 }
                 entry<Route.ShoppingList> { _ ->
@@ -105,6 +119,7 @@ fun AppNavHost(
                 }
                 entry<Route.Settings> { _ ->
                     SettingsScreen(
+                        onFindImages = { backStack.add(Route.RecipeImages) },
                         onIngredientsClick = { backStack.add(Route.IngredientManagement) },
                         onMeasurementTokensClick = { backStack.add(Route.MeasurementTokens) },
                         onLogout = onLogout,

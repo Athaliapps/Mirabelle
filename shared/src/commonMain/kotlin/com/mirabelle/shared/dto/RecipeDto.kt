@@ -11,6 +11,9 @@ data class RecipeDto(
     val rating: Int? = null,
     val image: ImageDto? = null,
     val winePairingNotes: String = "",
+    val sourceUrl: String? = null,
+    val imageSourceUrl: String? = null,
+    val imageOriginalUrl: String? = null,
     val ingredients: List<RecipeIngredientDto>,
     val steps: List<RecipeStepDto>,
 )
@@ -26,8 +29,12 @@ data class RecipeMutationDto(
     val rating: Int? = null,
     val image: ImageRefDto? = null,
     val winePairingNotes: String = "",
+    val sourceUrl: String? = null,
+    val imageSourceUrl: String? = null,
+    val imageOriginalUrl: String? = null,
     val ingredients: List<RecipeIngredientDto>,
     val steps: List<RecipeStepMutationDto>,
+    val importedCover: RecipeImageCandidateDto? = null,
 )
 
 @Serializable

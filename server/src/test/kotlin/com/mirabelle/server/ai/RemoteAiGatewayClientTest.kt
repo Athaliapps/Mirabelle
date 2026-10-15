@@ -2,6 +2,9 @@ package com.mirabelle.server.ai
 
 import com.mirabelle.server.auth.ExternalJwtAuthConfig
 import com.mirabelle.server.auth.RemoteAiGatewayConfig
+import com.mirabelle.server.images.UploadedImagePart
+import com.mirabelle.shared.dto.RecipeDto
+import com.mirabelle.shared.dto.RemoteAiCompletionRequestDto
 import com.mirabelle.shared.dto.WineEnrichmentRequestDto
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -10,11 +13,13 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 
@@ -24,6 +29,7 @@ class RemoteAiGatewayClientTest {
         runBlocking {
             val tokenExchanges = AtomicInteger()
             val enrichments = AtomicInteger()
+            val completions = mutableListOf<RemoteAiCompletionRequestDto>()
             val engine = MockEngine { request ->
                 when (request.url.encodedPath) {
                     "/v1/ai/service-token" -> {
@@ -49,6 +55,34 @@ class RemoteAiGatewayClientTest {
                         )
                         respond(
                             """{"result":{"region":"Loire","notes":"Mineral"},"quota":{"limit":100,"used":1,"remaining":99,"periodStart":"2026-08-01T00:00:00Z","periodEnd":"2026-09-01T00:00:00Z"}}""",
+                            HttpStatusCode.OK,
+                            headersOf(
+                                HttpHeaders.ContentType,
+                                ContentType.Application.Json.toString(),
+                            ),
+                        )
+                    }
+                    "/v1/ai/v1/completions" -> {
+                        assertEquals(
+                            "Bearer scoped-service-token",
+                            request.headers[HttpHeaders.Authorization],
+                        )
+                        val payload =
+                            Json.decodeFromString<RemoteAiCompletionRequestDto>(
+                                (request.body as TextContent).text
+                            )
+                        completions += payload
+                        val content =
+                            if (payload.operation == "drink_enrichment")
+                                "{\"name\":\"Gin\",\"abv\":40}"
+                            else if (payload.operation == "recipe_wine_pairing")
+                                "{\"notes\":\"Loire white\"}"
+                            else
+                                "{\"candidates\":[],\"extracted\":{\"name\":\"Sancerre\"},\"warnings\":[]}"
+                        val escaped =
+                            Json.encodeToString(kotlinx.serialization.serializer<String>(), content)
+                        respond(
+                            """{"content":$escaped,"quota":{"limit":100,"used":3,"remaining":97,"periodStart":"2026-08-01T00:00:00Z","periodEnd":"2026-09-01T00:00:00Z"}}""",
                             HttpStatusCode.OK,
                             headersOf(
                                 HttpHeaders.ContentType,
@@ -86,6 +120,44 @@ class RemoteAiGatewayClientTest {
                 "Mineral",
                 service.enrich(WineEnrichmentRequestDto(name = "Sancerre"), "request-0002").notes,
             )
+            val recipe =
+                RecipeDto(
+                    "test-recipe",
+                    "Roast chicken",
+                    30,
+                    2,
+                    ingredients = emptyList(),
+                    steps = emptyList(),
+                )
+            assertEquals("Loire white", service.suggestRecipeWinePairingNotes(recipe, "en").notes)
+            assertEquals(
+                "Sancerre",
+                service
+                    .recognizePhoto(
+                        UploadedImagePart("photo", "label.jpg", "image/jpeg", byteArrayOf(1, 2, 3)),
+                        "en",
+                    )
+                    .extracted
+                    ?.name,
+            )
+            assertEquals(
+                40.0,
+                service
+                    .enrichDrink(com.mirabelle.shared.dto.DrinkEnrichmentRequestDto(name = "Gin"))
+                    .abv,
+            )
+            assertEquals(
+                listOf("recipe_wine_pairing", "wine_photo_recognition", "drink_enrichment"),
+                completions.map { it.operation },
+            )
+            assertTrue(
+                completions
+                    .single { it.operation == "wine_photo_recognition" }
+                    .messages
+                    .toString()
+                    .contains("data:image/jpeg;base64,AQID")
+            )
+            assertTrue(completions.all { it.tenantId == "018f3b3f-47ca-7f89-88aa-35f747a7a321" })
             assertEquals(1, tokenExchanges.get())
             assertEquals(2, enrichments.get())
             http.close()

@@ -27,6 +27,14 @@ different issuer, audience, tenant, algorithm, invalid lifetime, or unknown key 
 keys are cached for five minutes; an unknown key triggers one bounded refresh so rotations can
 converge without turning the endpoint into an amplification path.
 
+JWKS refreshes use a dedicated HTTP client with fresh HTTP/1.1 connections and five-second
+connection/request/socket timeouts. It does not retain idle connections across tenant suspension;
+the general AI HTTP client and its longer timeouts remain separate. Failed refreshes have a
+ten-second cooldown shared by concurrent callers, so a batch of image previews cannot queue a
+separate timeout per image. Requests needing unavailable keys return `503` with `Retry-After: 10`;
+still-valid cached keys remain usable, and expired keys remain rejected. Image loading displays
+a loading indicator or an error with a retry button; retrying a preview does not run a new search.
+
 Signing-key refresh failures emit `event=jwks_refresh_failed` with a fixed category (`http`,
 `timeout`, `tls`, `dns`, `network`, `invalid_payload`, `no_usable_keys`, `cancelled`, or `unexpected`),
 numeric HTTP status when available, fetch/validation duration, usable-cache flag and suppressed
@@ -54,6 +62,14 @@ Both settings require external-JWT mode. Mirabelle exchanges its tenant identity
 credential for a short-lived service token, caches it briefly, and sends typed request/response JSON.
 Clients continue to call Mirabelle only; they never receive external credentials or select a gateway.
 
+The gateway covers wine and drink enrichment, bottle-label photo recognition, and recipe wine-pairing notes.
+Wine enrichment uses `/v1/ai/v1/wine/enrich`; drink, photo and pairing prompts/schemas use
+`/v1/ai/v1/completions` with operations `wine_photo_recognition` and `recipe_wine_pairing`.
+The service-token exchange must issue the `ai:features:v1` scope for those completion operations.
+The host chooses the provider/model and enforces one shared monthly allowance; the runtime needs
+no local AI API key when the remote gateway is configured. Suggestions still pass through the
+existing parsers and user preview/apply workflow. Self-hosted local-provider mode is unchanged.
+
 ## Readiness and deployment
 
 `GET /ready` reports bounded checks for database, image storage, authentication, and AI. External-JWT
@@ -63,3 +79,17 @@ preserve the SQLite database and image directory across image replacements.
 Never place external identity credentials or AI secrets in client modules, frontend bundles, source
 control, image layers, or logs. Keep Basic and OIDC available for ordinary self-hosted deployments;
 enabling external hosting must not change their behavior.
+
+## Drink AI autofill
+
+The drink form supports **Fill with AI** using `POST /api/drinks/enrich`. A name or
+producer is required. The current drink fields and UI language go through the
+server; the response is a suggestion preview. Apply suggestions updates the form
+only, and the normal Save action persists it. Personal rating and photo are never
+suggested or replaced. Editing details invalidates pending suggestions.
+
+Standalone instances use the existing `MIRABELLE_AI_*` provider configuration.
+Managed instances send the `drink_enrichment` operation through the existing
+`/v1/ai/v1/completions` gateway. The Cloud control plane must allow this operation
+before upgrading tenant runtimes. It uses the existing shared AI allowance and
+provider configuration, without new secrets, database migrations, or gateway routes.

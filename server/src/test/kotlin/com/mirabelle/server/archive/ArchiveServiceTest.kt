@@ -238,6 +238,9 @@ class ArchiveServiceTest {
 
         val recipe = assertNotNull(target.recipeDao.getById(ids.recipeId))
         assertEquals("Restore drill pasta", recipe.name)
+        assertEquals("https://example.org/pasta", recipe.sourceUrl)
+        assertEquals("https://example.org/photo-page", recipe.imageSourceUrl)
+        assertEquals("https://example.org/pasta.jpg", recipe.imageOriginalUrl)
         assertNotNull(recipe.image).also { assertStored(target, it.url) }
         assertEquals(1, recipe.steps.single().images.size)
         assertStored(target, recipe.steps.single().images.single().url)
@@ -358,6 +361,9 @@ class ArchiveServiceTest {
                 recipeId,
                 RecipeMutationDto(
                     name = "Restore drill pasta",
+                    sourceUrl = "https://example.org/pasta",
+                    imageSourceUrl = "https://example.org/photo-page",
+                    imageOriginalUrl = "https://example.org/pasta.jpg",
                     time = 30,
                     servings = 2,
                     rating = 5,

@@ -31,6 +31,7 @@ import com.mirabelle.server.routes.externalAuthRoutes
 import com.mirabelle.server.routes.healthRoutes
 import com.mirabelle.server.routes.imageRoutes
 import com.mirabelle.server.routes.ingredientRoutes
+import com.mirabelle.server.routes.recipeImageRoutes
 import com.mirabelle.server.routes.recipeImportSettingsRoutes
 import com.mirabelle.server.routes.recipeRoutes
 import com.mirabelle.server.routes.shoppingRoutes
@@ -64,6 +65,7 @@ fun Application.module() {
     val recipeDao: RecipeDao = get()
     val imageStorage: ImageStorage = get()
     val imageDao: ImageDao = get()
+    val recipeImageSearch: com.mirabelle.server.images.RecipeImageSearchService = get()
     val ingredientDao: IngredientDao = get()
     val recipeImportSettingsDao: RecipeImportSettingsDao = get()
     val wineDao: WineDao = get()
@@ -85,6 +87,7 @@ fun Application.module() {
         userSettingsRoutes(authService, userSettingsDao)
         archiveRoutes(archiveService)
         imageRoutes(imageDao)
+        recipeImageRoutes(recipeImageSearch)
         ingredientRoutes(ingredientDao)
         recipeImportSettingsRoutes(recipeImportSettingsDao)
         recipeRoutes(
@@ -93,9 +96,10 @@ fun Application.module() {
             cookingSessionDao,
             recipeImportSettingsDao,
             wineEnrichmentService,
+            recipeImageSearch,
         )
         wineRoutes(wineDao, dinnerDao, wineEnrichmentService)
-        drinkRoutes(drinkDao, dinnerDao)
+        drinkRoutes(drinkDao, dinnerDao, wineEnrichmentService)
         cocktailRoutes(cocktailDao, recipeImportSettingsDao)
         shoppingRoutes(shoppingDao)
         dinnerRoutes(dinnerDao, cookingSessionDao)

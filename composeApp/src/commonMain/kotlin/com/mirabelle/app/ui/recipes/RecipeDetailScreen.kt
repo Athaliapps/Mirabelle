@@ -43,6 +43,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -98,6 +99,7 @@ import mirabelle.composeapp.generated.resources.action_cook
 import mirabelle.composeapp.generated.resources.action_edit_recipe
 import mirabelle.composeapp.generated.resources.recipe_added_to_shopping
 import mirabelle.composeapp.generated.resources.recipe_detail_cooking_steps
+import mirabelle.composeapp.generated.resources.recipe_images_source
 import mirabelle.composeapp.generated.resources.recipe_wine_pairing_notes
 import mirabelle.composeapp.generated.resources.section_ingredients
 import mirabelle.composeapp.generated.resources.sort_rating
@@ -246,6 +248,15 @@ private fun RecipeHeroIngredientsLayout(
         compact = compact,
         media = {
             RecipeHero(recipe = recipe, compact = compact)
+            listOfNotNull(recipe.sourceUrl, recipe.imageSourceUrl)
+                .distinct()
+                .filter { it.startsWith("https://") || it.startsWith("http://") }
+                .forEach { source ->
+                    val handler = androidx.compose.ui.platform.LocalUriHandler.current
+                    TextButton(onClick = { runCatching { handler.openUri(source) } }) {
+                        Text(stringResource(Res.string.recipe_images_source))
+                    }
+                }
             RecipeRatingSection(rating = rating, compact = compact)
         },
         primary = {

@@ -342,8 +342,9 @@ Mirabelle now uses a warm editorial design language:
 
 Image handling:
 - `RemoteImage` has platform-specific actuals and supports overlays/actions used by recipe/wine images.
-- Wasm uses DOM-backed image interop; be careful with clipping, cleanup, and navigation transitions.
-- Navigation transitions are disabled to prevent stale DOM images overlaying the next page.
+- Wasm remote images use Coil in the Compose canvas, including authenticated media headers. Keep
+  photos in this layer so modal dialogs, clipping and image controls render above them.
+- Navigation transitions remain disabled; they were disabled for the former DOM-backed images.
 - If adding image overlays/actions, confirm Wasm actual supports them too.
 
 Recipe-specific notes:

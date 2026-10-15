@@ -32,6 +32,7 @@ val navSavedStateConfig = SavedStateConfiguration {
     serializersModule = SerializersModule {
         polymorphic(NavKey::class) {
             subclass(Route.RecipeList::class, Route.RecipeList.serializer())
+            subclass(Route.RecipeImages::class, Route.RecipeImages.serializer())
             subclass(Route.ShoppingList::class, Route.ShoppingList.serializer())
             subclass(Route.WineCellar::class, Route.WineCellar.serializer())
             subclass(Route.DrinkCellar::class, Route.DrinkCellar.serializer())
@@ -227,6 +228,7 @@ private fun Route.topLevelRoute(): Route =
         is Route.DinnerCooking,
         is Route.DinnerForm -> Route.DinnerList
         is Route.Settings,
+        is Route.RecipeImages,
         is Route.IngredientManagement,
         is Route.MeasurementTokens -> Route.Settings
     }

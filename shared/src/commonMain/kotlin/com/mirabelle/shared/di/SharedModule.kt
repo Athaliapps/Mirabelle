@@ -37,6 +37,7 @@ import com.mirabelle.shared.usecase.DeleteDrinkUseCase
 import com.mirabelle.shared.usecase.DeleteMeasurementTokenUseCase
 import com.mirabelle.shared.usecase.DeleteRecipeUseCase
 import com.mirabelle.shared.usecase.DeleteWineUseCase
+import com.mirabelle.shared.usecase.EnrichDrinkUseCase
 import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
 import com.mirabelle.shared.usecase.EnrichWineUseCase
 import com.mirabelle.shared.usecase.ExchangeOidcLoginUseCase
@@ -85,6 +86,10 @@ import org.koin.dsl.module
 data class ApiBaseUrl(val value: String)
 
 val sharedModule = module {
+    single<com.mirabelle.shared.repository.RecipeImageRepository> {
+        com.mirabelle.shared.repository.KtorRecipeImageRepository(get(), get<ApiBaseUrl>().value)
+    }
+    factory { com.mirabelle.shared.usecase.RecipeImagesUseCase(get()) }
     single { provideHttpClient() }
     single { ApiBaseUrl(provideBaseUrl()) }
 
@@ -131,6 +136,7 @@ val sharedModule = module {
     factory { UpdateWineUseCase(get()) }
     factory { DeleteWineUseCase(get()) }
     factory { EnrichWineUseCase(get()) }
+    factory { EnrichDrinkUseCase(get()) }
     factory { RecognizeWinePhotoUseCase(get()) }
     factory { MergeShoppingListUseCase(get()) }
     factory { GetShoppingStateUseCase(get()) }

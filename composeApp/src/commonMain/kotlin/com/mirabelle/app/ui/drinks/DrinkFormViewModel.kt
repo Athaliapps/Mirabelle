@@ -5,17 +5,25 @@ import androidx.lifecycle.viewModelScope
 import com.mirabelle.app.i18n.UiText
 import com.mirabelle.app.images.EditableImage
 import com.mirabelle.app.images.PickedImage
+import com.mirabelle.shared.dto.DrinkEnrichmentRequestDto
+import com.mirabelle.shared.dto.DrinkEnrichmentResponseDto
 import com.mirabelle.shared.dto.DrinkMutationDto
 import com.mirabelle.shared.usecase.CreateDrinkUseCase
 import com.mirabelle.shared.usecase.DeleteDrinkUseCase
+import com.mirabelle.shared.usecase.EnrichDrinkUseCase
 import com.mirabelle.shared.usecase.GetDrinkDetailUseCase
 import com.mirabelle.shared.usecase.UpdateDrinkUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.drink_enrich_error
+import mirabelle.composeapp.generated.resources.drink_enrich_validation
 import mirabelle.composeapp.generated.resources.drink_error_delete
 import mirabelle.composeapp.generated.resources.drink_error_load_one
 import mirabelle.composeapp.generated.resources.drink_error_save
@@ -31,6 +39,9 @@ data class DrinkFormState(
     val pairings: String = "",
     val notes: String = "",
     val image: EditableImage? = null,
+    val isEnriching: Boolean = false,
+    val enrichment: DrinkEnrichmentResponseDto? = null,
+    val enrichmentError: UiText? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val saved: Boolean = false,
@@ -45,9 +56,17 @@ class DrinkFormViewModel(
     private val createDrink: CreateDrinkUseCase,
     private val updateDrink: UpdateDrinkUseCase,
     private val deleteDrink: DeleteDrinkUseCase,
+    private val enrichDrink: EnrichDrinkUseCase,
+    private val scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DrinkFormState(isLoading = drinkId != null))
     val state: StateFlow<DrinkFormState> = _state.asStateFlow()
+
+    private val scope
+        get() = scopeOverride ?: viewModelScope
+
+    private var enrichmentJob: Job? = null
+    private var revision = 0L
 
     init {
         load()
@@ -63,8 +82,78 @@ class DrinkFormViewModel(
         _state.update { it.copy(deleted = false) }
     }
 
-    fun update(transform: DrinkFormState.() -> DrinkFormState) =
+    fun update(transform: DrinkFormState.() -> DrinkFormState) {
+        cancelEnrichment()
         _state.update { it.transform().copy(errors = it.errors - "form") }
+    }
+
+    private fun cancelEnrichment() {
+        revision++
+        enrichmentJob?.cancel()
+        enrichmentJob = null
+        _state.update { it.copy(isEnriching = false, enrichment = null, enrichmentError = null) }
+    }
+
+    fun dismissEnrichment() = cancelEnrichment()
+
+    fun enrichWithAi(language: String) {
+        val current = _state.value
+        if (current.isEnriching || current.isLoading || current.isSaving) return
+        val request =
+            DrinkEnrichmentRequestDto(
+                current.name.trim(),
+                current.producer.trim(),
+                current.category,
+                current.origin.trim(),
+                current.abv.trim(),
+                current.pairings.trim(),
+                current.notes.trim(),
+                language,
+            )
+        if (!request.isValid()) {
+            _state.update { it.copy(enrichmentError = UiText(Res.string.drink_enrich_validation)) }
+            return
+        }
+        val requestRevision = ++revision
+        _state.update { it.copy(isEnriching = true, enrichment = null, enrichmentError = null) }
+        enrichmentJob =
+            scope.launch {
+                try {
+                    val suggestion = enrichDrink(request)
+                    if (revision == requestRevision)
+                        _state.update { it.copy(isEnriching = false, enrichment = suggestion) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (revision == requestRevision)
+                        _state.update {
+                            it.copy(
+                                isEnriching = false,
+                                enrichmentError = UiText(Res.string.drink_enrich_error),
+                            )
+                        }
+                }
+            }
+    }
+
+    fun applyEnrichment() {
+        val suggestion = _state.value.enrichment?.sanitized() ?: return
+        _state.update {
+            it.copy(
+                name = suggestion.name ?: it.name,
+                producer = suggestion.producer ?: it.producer,
+                category = suggestion.category ?: it.category,
+                origin = suggestion.origin ?: it.origin,
+                abv = suggestion.abv?.formatAbv() ?: it.abv,
+                pairings = suggestion.pairings ?: it.pairings,
+                notes = suggestion.notes ?: it.notes,
+                enrichment = null,
+                enrichmentError = null,
+                errors = emptyMap(),
+            )
+        }
+        revision++
+    }
 
     fun updateImage(image: PickedImage) =
         _state.update { it.copy(image = EditableImage(picked = image)) }
@@ -73,11 +162,13 @@ class DrinkFormViewModel(
 
     fun save() {
         val current = _state.value
+        if (current.isSaving || current.isLoading) return
         val errors = validate(current)
         if (errors.isNotEmpty()) {
             _state.update { it.copy(errors = errors) }
             return
         }
+        cancelEnrichment()
         val abv = current.abv.trim().toDoubleOrNull() ?: 0.0
         val dto =
             DrinkMutationDto(
@@ -94,7 +185,7 @@ class DrinkFormViewModel(
             )
         val uploads = listOfNotNull(current.image?.upload())
 
-        viewModelScope.launch {
+        scope.launch {
             _state.update { it.copy(isSaving = true, errors = emptyMap(), error = null) }
             try {
                 if (drinkId == null) createDrink(dto, uploads)
@@ -113,7 +204,9 @@ class DrinkFormViewModel(
 
     fun delete() {
         val id = drinkId ?: return
-        viewModelScope.launch {
+        if (_state.value.isSaving) return
+        cancelEnrichment()
+        scope.launch {
             _state.update { it.copy(isSaving = true, error = null) }
             try {
                 deleteDrink(id)
@@ -130,11 +223,12 @@ class DrinkFormViewModel(
     }
 
     private fun load() {
+        cancelEnrichment()
         if (drinkId == null) {
             _state.value = DrinkFormState()
             return
         }
-        viewModelScope.launch {
+        scope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
                 val drink = getDrinkDetail(drinkId)

@@ -1,24 +1,31 @@
 package com.mirabelle.server.routes
 
 import com.mirabelle.server.db.dao.ImageDao
+import com.mirabelle.server.images.ImageStorage
 import com.mirabelle.server.images.UploadedImagePart
 import com.mirabelle.server.network.SafeUrlFetcher
 import com.mirabelle.server.observability.OperationalEvents
 import com.mirabelle.server.plugins.requestIdOrNull
 import com.mirabelle.shared.dto.ImageUrlImportRequestDto
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.coroutines.CancellationException
 
-fun Route.imageRoutes(imageDao: ImageDao) {
+fun Route.imageRoutes(imageDao: ImageDao, imageStorage: ImageStorage) {
     route("/api/images") {
+        imagePreviewRoute(imageStorage)
         post {
             val upload =
                 try {
@@ -119,6 +126,37 @@ fun Route.imageRoutes(imageDao: ImageDao) {
             )
             call.respond(HttpStatusCode.Created, image)
         }
+    }
+}
+
+/** Preview without persisting an image before the user saves the form. */
+internal fun Route.imagePreviewRoute(
+    imageStorage: ImageStorage,
+    download: suspend (String) -> UploadedImagePart = ::downloadImageUpload,
+) {
+    get("preview") {
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.response.header("X-Content-Type-Options", "nosniff")
+        val upload =
+            try {
+                val url = call.request.queryParameters["url"]
+                require(!url.isNullOrBlank()) { "Missing image URL" }
+                download(url).also(imageStorage::validate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                return@get call.respond(HttpStatusCode.BadRequest)
+            } catch (e: Exception) {
+                return@get call.respond(HttpStatusCode.BadGateway)
+            }
+        // Use the validated bytes, never an upstream HTML/SVG content type.
+        val type =
+            when (upload.bytes[0]) {
+                0x89.toByte() -> ContentType.Image.PNG
+                0xff.toByte() -> ContentType.Image.JPEG
+                else -> ContentType.parse("image/webp")
+            }
+        call.respondBytes(upload.bytes, type)
     }
 }
 

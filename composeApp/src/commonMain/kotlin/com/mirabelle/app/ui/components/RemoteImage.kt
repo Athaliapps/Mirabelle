@@ -45,6 +45,7 @@ import com.mirabelle.app.theme.CreamBackground
 import com.mirabelle.shared.di.ApiBaseUrl
 import com.mirabelle.shared.dto.ImageDto
 import com.mirabelle.shared.repository.ClientAuthStore
+import com.mirabelle.shared.repository.imagePreviewUrl
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.action_retry
 import mirabelle.composeapp.generated.resources.image_load_failed
@@ -172,8 +173,9 @@ fun PickedImagePreview(
 ) {
     val sourceUrl = image.sourceUrl
     if (image.bytes == null && sourceUrl?.startsWith("http") == true) {
+        val baseUrl = koinInject<ApiBaseUrl>().value
         PlatformRemoteImage(
-            url = sourceUrl,
+            url = imagePreviewUrl(baseUrl, sourceUrl),
             contentDescription = contentDescription,
             modifier = modifier.background(CreamBackground),
             contentScale = contentScale,
@@ -234,7 +236,9 @@ internal fun RemoteImageContent(
 internal fun String.mediaAuthorizationHeader(): String? {
     val baseUrl = koinInject<ApiBaseUrl>().value.trimEnd('/')
     val protectedImage =
-        startsWith("$baseUrl/media/images/") || startsWith("$baseUrl/api/recipe-images/candidates/")
+        startsWith("$baseUrl/media/images/") ||
+            startsWith("$baseUrl/api/recipe-images/candidates/") ||
+            startsWith("$baseUrl/api/images/preview?")
     return if (protectedImage) ClientAuthStore.authorizationHeaderFor(this) else null
 }
 

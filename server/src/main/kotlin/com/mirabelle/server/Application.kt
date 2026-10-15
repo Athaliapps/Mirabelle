@@ -86,7 +86,7 @@ fun Application.module() {
     fun Route.protectedApplicationRoutes() {
         userSettingsRoutes(authService, userSettingsDao)
         archiveRoutes(archiveService)
-        imageRoutes(imageDao)
+        imageRoutes(imageDao, imageStorage)
         recipeImageRoutes(recipeImageSearch)
         ingredientRoutes(ingredientDao)
         recipeImportSettingsRoutes(recipeImportSettingsDao)

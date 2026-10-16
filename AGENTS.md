@@ -329,6 +329,12 @@ Important constraints:
 
 ## Current UI and Design Direction
 
+### User validation before publishing UI changes
+
+- For every UI update, render the actual changed interface and embed a screenshot directly in the chat for the user to validate.
+- Wait for the user's explicit approval of that visual result before merging or pushing the UI change. Prior approval for another feature or release does not cover a new UI update.
+- Prepare the implementation and relevant checks first; keep unapproved changes on a local feature branch.
+
 Mirabelle now uses a warm editorial design language:
 - Outer content is usually a large rounded `CardBackground`/cream framed surface.
 - Primary accent buttons use `Accent`/terracotta with white text/icons.

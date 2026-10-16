@@ -293,6 +293,7 @@ fun FormImageEditor(
     compact: Boolean = false,
     accentColor: Color = Accent,
     placeholderIcon: ImageVector = Icons.Outlined.Image,
+    scanAction: (@Composable () -> Unit)? = null,
 ) {
     val picker = rememberImagePickerLauncher(onImagePicked = onPicked)
     var showUrlDialog by remember { mutableStateOf(false) }
@@ -332,6 +333,7 @@ fun FormImageEditor(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            scanAction?.invoke()
             ImageActionChip(
                 label = stringResource(Res.string.action_choose_image),
                 onClick = picker::pickFromLibrary,

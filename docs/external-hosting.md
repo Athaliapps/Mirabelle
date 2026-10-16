@@ -64,7 +64,8 @@ Clients continue to call Mirabelle only; they never receive external credentials
 
 The gateway covers wine and drink enrichment, bottle-label photo recognition, and recipe wine-pairing notes.
 Wine enrichment uses `/v1/ai/v1/wine/enrich`; drink, photo and pairing prompts/schemas use
-`/v1/ai/v1/completions` with operations `wine_photo_recognition` and `recipe_wine_pairing`.
+`/v1/ai/v1/completions` with operations `wine_photo_recognition`, `drink_photo_recognition`, `drink_enrichment`, and
+`recipe_wine_pairing`.
 The service-token exchange must issue the `ai:features:v1` scope for those completion operations.
 The host chooses the provider/model and enforces one shared monthly allowance; the runtime needs
 no local AI API key when the remote gateway is configured. Suggestions still pass through the
@@ -93,3 +94,21 @@ Managed instances send the `drink_enrichment` operation through the existing
 `/v1/ai/v1/completions` gateway. The Cloud control plane must allow this operation
 before upgrading tenant runtimes. It uses the existing shared AI allowance and
 provider configuration, without new secrets, database migrations, or gateway routes.
+
+## Drink bottle scanning
+
+New drinks offer **Scan your bottle** from the camera or photo library. This sends one image and
+UI language to `POST /api/drinks/recognize-photo`; ordinary image attachment does not call AI.
+The response contains up to three candidates, extracted fallback facts and warnings. A complete
+match with confidence at least 0.85 and a lead of at least 0.12 is saved with the uploaded photo.
+Otherwise, usable candidates at or above 0.55 are offered for explicit selection; incomplete or
+unreadable results leave the form open. A known ABV (including genuine zero) is required for
+scan-assisted saving. Unknown ABV is not converted to zero. Personal ratings remain user-owned.
+
+The hosted operation is `drink_photo_recognition`, using one action from the existing shared
+allowance. Candidate selection and normal saving make no further AI calls. The gateway admits
+exactly one inline JPEG, PNG or WebP image, under the same bounds as wine recognition. Deploy the
+additive Cloud admission change before upgrading runtimes; old clients remain compatible.
+There are no schema changes. Use the normal verified backup and guarded upgrade flow for releases.
+Cancellation, field edits and photo replacement invalidate pending responses; failed saves retain
+the photo and extracted facts. Scanner controls are not shown when editing an existing drink.

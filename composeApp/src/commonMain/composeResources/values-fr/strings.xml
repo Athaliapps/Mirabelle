@@ -397,4 +397,12 @@ Forme JSON attendue :
     <string name="drink_enrich_error">Impossible de remplir cette boisson avec l’IA. Veuillez réessayer dans un instant.</string>
     <string name="image_picker_error">Impossible d’ouvrir la photo. Veuillez réessayer.</string>
     <string name="image_picker_too_large">Choisissez une photo de moins de 12 Mio.</string>
+    <string name="drink_scan_help">Scannez l’étiquette d’une bouteille. Une identification fiable est enregistrée avec sa photo ; les résultats incertains sont à vérifier.</string>
+    <string name="drink_scan_error">Impossible de scanner cette bouteille. Votre photo et le formulaire sont conservés. Réessayez.</string>
+    <string name="drink_scan_no_match">Aucune identification complète. Vérifiez les informations extraites et complétez le formulaire.</string>
+    <string name="drink_scan_abv_required">Saisissez le degré d’alcool indiqué sur l’étiquette avant d’enregistrer. Utilisez 0 uniquement pour une boisson sans alcool.</string>
+    <string name="drink_scan_bytes_required">Choisissez une photo ou prenez-en une pour scanner une bouteille.</string>
+    <string name="drink_scan_retry">Scanner à nouveau</string>
+    <string name="drink_scan_candidates">Choisissez votre boisson</string>
+    <string name="drink_scan_add">Ajouter cette boisson</string>
 </resources>

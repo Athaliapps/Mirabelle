@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -259,6 +260,14 @@ fun DrinkFormScreen(drinkId: String?, onDone: () -> Unit, onDeleted: () -> Unit 
             viewModel::dismissEnrichment,
         )
     }
+    DisposableEffect(viewModel) { onDispose { viewModel.cancelPhotoScan() } }
+    if (state.photoScanCandidates.isNotEmpty()) {
+        DrinkScanCandidates(
+            state.photoScanCandidates,
+            viewModel::addPhotoCandidate,
+            viewModel::cancelPhotoScan,
+        )
+    }
     val isEditing = drinkId != null
     EditorialFormScaffold(
         title =
@@ -291,6 +300,10 @@ fun DrinkFormScreen(drinkId: String?, onDone: () -> Unit, onDeleted: () -> Unit 
             onPicked = viewModel::updateImage,
             onRemoveImage = viewModel::removeImage,
             onEnrich = { viewModel.enrichWithAi(languageCode) },
+            canScan = !isEditing,
+            onScan = { viewModel.scanBottlePhoto(it, languageCode) },
+            onCancelScan = viewModel::cancelPhotoScan,
+            onRetryScan = { viewModel.retryPhotoScan(languageCode) },
         )
     }
 }
@@ -376,6 +389,10 @@ private fun DrinkFormContent(
     onPicked: (PickedImage) -> Unit,
     onRemoveImage: () -> Unit,
     onEnrich: () -> Unit,
+    canScan: Boolean,
+    onScan: (PickedImage) -> Unit,
+    onCancelScan: () -> Unit,
+    onRetryScan: () -> Unit,
 ) {
     FormImageEditor(
         image = state.image,
@@ -384,7 +401,9 @@ private fun DrinkFormContent(
         compact = compact,
         accentColor = categoryColor(state.category),
         placeholderIcon = Icons.Outlined.LocalBar,
+        scanAction = if (canScan) ({ DrinkScanButton(state, onScan, onCancelScan) }) else null,
     )
+    DrinkScanFeedback(state, onRetryScan)
     EditorialFormSection(
         title = stringResource(Res.string.section_drink_information),
         compact = compact,
@@ -392,7 +411,7 @@ private fun DrinkFormContent(
             AiFillButton(
                 isLoading = state.isEnriching,
                 onClick = onEnrich,
-                enabled = !state.isSaving && !state.isLoading,
+                enabled = !state.isSaving && !state.isLoading && !state.isPhotoScanning,
             )
         },
     ) {
@@ -624,7 +643,7 @@ private fun categoryColor(category: String): Color =
         else -> Accent
     }
 
-private fun categoryLabel(category: String): String =
+internal fun categoryLabel(category: String): String =
     category.replace('_', ' ').replaceFirstChar {
         if (it.isLowerCase()) it.titlecase() else it.toString()
     }

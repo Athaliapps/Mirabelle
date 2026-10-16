@@ -20,6 +20,7 @@ class DrinkFormViewModelTest {
                 UpdateDrinkUseCase(this),
                 DeleteDrinkUseCase(this),
                 EnrichDrinkUseCase(this),
+                RecognizeDrinkPhotoUseCase(this),
                 scope,
             )
 
@@ -29,6 +30,11 @@ class DrinkFormViewModelTest {
             calls++
             return withContext(NonCancellable) { pending.await() }
         }
+
+        override suspend fun recognizeDrinkPhoto(
+            image: ImageUploadDto,
+            language: String,
+        ): DrinkPhotoRecognitionResponseDto = error("unused")
 
         override suspend fun getDrinks(sort: String?) = emptyList<DrinkDto>()
 

@@ -28,6 +28,7 @@ fun Route.drinkRoutes(
 ) {
     route("/api/drinks") {
         drinkEnrichmentRoute(aiService)
+        drinkPhotoRecognitionRoute(aiService)
 
         get {
             val sort = call.queryParameters["sort"]
@@ -163,5 +164,42 @@ internal fun Route.drinkEnrichmentRoute(aiService: WineAiEnrichmentService) {
             status = HttpStatusCode.OK.value,
         )
         call.respond(suggestion)
+    }
+}
+
+internal fun Route.drinkPhotoRecognitionRoute(aiService: WineAiEnrichmentService) {
+    post("/recognize-photo") {
+        val upload =
+            try {
+                call.receiveBottlePhotoRecognitionUpload()
+            } catch (e: IllegalArgumentException) {
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    mapOf("error" to e.message.orEmpty()),
+                )
+            }
+        val result =
+            try {
+                aiService.recognizeDrinkPhoto(upload.image, upload.language)
+            } catch (e: IllegalArgumentException) {
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    mapOf("error" to e.message.orEmpty()),
+                )
+            } catch (e: WineEnrichmentServiceException) {
+                OperationalEvents.recordAiFailure(
+                    event = "ai_drink_photo_recognition",
+                    requestId = call.requestIdOrNull(),
+                    exception = e,
+                )
+                return@post call.respond(e.status, mapOf("error" to e.message))
+            }
+        OperationalEvents.record(
+            event = "ai_drink_photo_recognition",
+            outcome = "success",
+            requestId = call.requestIdOrNull(),
+            status = 200,
+        )
+        call.respond(result)
     }
 }

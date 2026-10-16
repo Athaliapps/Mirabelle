@@ -8,11 +8,15 @@ import com.mirabelle.app.images.PickedImage
 import com.mirabelle.shared.dto.DrinkEnrichmentRequestDto
 import com.mirabelle.shared.dto.DrinkEnrichmentResponseDto
 import com.mirabelle.shared.dto.DrinkMutationDto
+import com.mirabelle.shared.dto.DrinkPhotoRecognitionCandidateDto
 import com.mirabelle.shared.usecase.CreateDrinkUseCase
 import com.mirabelle.shared.usecase.DeleteDrinkUseCase
+import com.mirabelle.shared.usecase.DrinkPhotoRecognitionDecisionType
 import com.mirabelle.shared.usecase.EnrichDrinkUseCase
 import com.mirabelle.shared.usecase.GetDrinkDetailUseCase
+import com.mirabelle.shared.usecase.RecognizeDrinkPhotoUseCase
 import com.mirabelle.shared.usecase.UpdateDrinkUseCase
+import com.mirabelle.shared.usecase.decideDrinkPhotoRecognition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,6 +31,10 @@ import mirabelle.composeapp.generated.resources.drink_enrich_validation
 import mirabelle.composeapp.generated.resources.drink_error_delete
 import mirabelle.composeapp.generated.resources.drink_error_load_one
 import mirabelle.composeapp.generated.resources.drink_error_save
+import mirabelle.composeapp.generated.resources.drink_scan_abv_required
+import mirabelle.composeapp.generated.resources.drink_scan_bytes_required
+import mirabelle.composeapp.generated.resources.drink_scan_error
+import mirabelle.composeapp.generated.resources.drink_scan_no_match
 import mirabelle.composeapp.generated.resources.validation_name_required_short
 
 data class DrinkFormState(
@@ -39,6 +47,12 @@ data class DrinkFormState(
     val pairings: String = "",
     val notes: String = "",
     val image: EditableImage? = null,
+    val isPhotoScanning: Boolean = false,
+    val photoScanCandidates: List<DrinkPhotoRecognitionCandidateDto> = emptyList(),
+    val photoScanError: UiText? = null,
+    val photoScanMessage: UiText? = null,
+    val photoScanWarnings: List<String> = emptyList(),
+    val scanNeedsAbv: Boolean = false,
     val isEnriching: Boolean = false,
     val enrichment: DrinkEnrichmentResponseDto? = null,
     val enrichmentError: UiText? = null,
@@ -57,6 +71,7 @@ class DrinkFormViewModel(
     private val updateDrink: UpdateDrinkUseCase,
     private val deleteDrink: DeleteDrinkUseCase,
     private val enrichDrink: EnrichDrinkUseCase,
+    private val recognizeDrinkPhoto: RecognizeDrinkPhotoUseCase,
     private val scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DrinkFormState(isLoading = drinkId != null))
@@ -65,6 +80,7 @@ class DrinkFormViewModel(
     private val scope
         get() = scopeOverride ?: viewModelScope
 
+    private var scanJob: Job? = null
     private var enrichmentJob: Job? = null
     private var revision = 0L
 
@@ -83,6 +99,8 @@ class DrinkFormViewModel(
     }
 
     fun update(transform: DrinkFormState.() -> DrinkFormState) {
+        if (_state.value.isSaving || _state.value.saved) return
+        cancelPhotoScan()
         cancelEnrichment()
         _state.update { it.transform().copy(errors = it.errors - "form") }
     }
@@ -98,7 +116,14 @@ class DrinkFormViewModel(
 
     fun enrichWithAi(language: String) {
         val current = _state.value
-        if (current.isEnriching || current.isLoading || current.isSaving) return
+        if (
+            current.isEnriching ||
+                current.isPhotoScanning ||
+                current.isLoading ||
+                current.isSaving ||
+                current.saved
+        )
+            return
         val request =
             DrinkEnrichmentRequestDto(
                 current.name.trim(),
@@ -155,14 +180,123 @@ class DrinkFormViewModel(
         revision++
     }
 
-    fun updateImage(image: PickedImage) =
-        _state.update { it.copy(image = EditableImage(picked = image)) }
+    fun updateImage(image: PickedImage) = update { copy(image = EditableImage(picked = image)) }
 
-    fun removeImage() = _state.update { it.copy(image = null) }
+    fun removeImage() = update { copy(image = null) }
+
+    fun cancelPhotoScan() {
+        revision++
+        scanJob?.cancel()
+        scanJob = null
+        _state.update {
+            it.copy(
+                isPhotoScanning = false,
+                photoScanCandidates = emptyList(),
+                photoScanError = null,
+                photoScanMessage = null,
+                photoScanWarnings = emptyList(),
+            )
+        }
+    }
+
+    fun scanBottlePhoto(image: PickedImage, language: String) {
+        val current = _state.value
+        if (
+            drinkId != null ||
+                current.isPhotoScanning ||
+                current.isSaving ||
+                current.isLoading ||
+                current.saved
+        )
+            return
+        cancelPhotoScan()
+        cancelEnrichment()
+        val editable = EditableImage(picked = image)
+        val upload = editable.upload()
+        _state.update { it.copy(image = editable, scanNeedsAbv = true) }
+        if (upload?.bytes == null) {
+            _state.update { it.copy(photoScanError = UiText(Res.string.drink_scan_bytes_required)) }
+            return
+        }
+        val requestRevision = ++revision
+        _state.update { it.copy(isPhotoScanning = true, error = null) }
+        scanJob =
+            scope.launch {
+                try {
+                    val response = recognizeDrinkPhoto(upload, language).sanitized()
+                    if (revision != requestRevision) return@launch
+                    val decision = decideDrinkPhotoRecognition(response)
+                    _state.update {
+                        it.copy(isPhotoScanning = false, photoScanWarnings = response.warnings)
+                    }
+                    when (decision.type) {
+                        DrinkPhotoRecognitionDecisionType.AutoSave -> {
+                            val candidate = requireNotNull(decision.candidate)
+                            prefillPhotoFacts(candidate)
+                            save()
+                        }
+                        DrinkPhotoRecognitionDecisionType.ShowCandidates ->
+                            _state.update { it.copy(photoScanCandidates = decision.candidates) }
+                        DrinkPhotoRecognitionDecisionType.Prefill -> {
+                            prefillPhotoFacts(decision.extracted)
+                            _state.update {
+                                it.copy(photoScanMessage = UiText(Res.string.drink_scan_no_match))
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (revision == requestRevision)
+                        _state.update {
+                            it.copy(
+                                isPhotoScanning = false,
+                                photoScanError = UiText(Res.string.drink_scan_error),
+                            )
+                        }
+                }
+            }
+    }
+
+    fun retryPhotoScan(language: String) {
+        _state.value.image?.picked?.let { scanBottlePhoto(it, language) }
+    }
+
+    fun addPhotoCandidate(candidate: DrinkPhotoRecognitionCandidateDto) {
+        val current = _state.value
+        if (
+            current.isSaving ||
+                current.saved ||
+                candidate !in current.photoScanCandidates ||
+                !candidate.isUsableForSave()
+        )
+            return
+        prefillPhotoFacts(candidate)
+        save()
+    }
+
+    private fun prefillPhotoFacts(candidate: DrinkPhotoRecognitionCandidateDto?) {
+        val facts = candidate?.sanitized()
+        _state.update {
+            it.copy(
+                name = facts?.name ?: it.name,
+                producer = facts?.producer ?: it.producer,
+                category = facts?.category ?: it.category,
+                origin = facts?.origin ?: it.origin,
+                abv = facts?.abv?.formatAbv() ?: it.abv,
+                pairings = facts?.pairings ?: it.pairings,
+                notes = facts?.notes ?: it.notes,
+                photoScanCandidates = emptyList(),
+                photoScanWarnings = (it.photoScanWarnings + facts?.warnings.orEmpty()).distinct(),
+                scanNeedsAbv = true,
+            )
+        }
+    }
 
     fun save() {
         val current = _state.value
-        if (current.isSaving || current.isLoading) return
+        if (current.isSaving || current.isLoading || current.isPhotoScanning || current.saved)
+            return
         val errors = validate(current)
         if (errors.isNotEmpty()) {
             _state.update { it.copy(errors = errors) }
@@ -185,8 +319,15 @@ class DrinkFormViewModel(
             )
         val uploads = listOfNotNull(current.image?.upload())
 
+        _state.update {
+            it.copy(
+                isSaving = true,
+                errors = emptyMap(),
+                error = null,
+                photoScanCandidates = emptyList(),
+            )
+        }
         scope.launch {
-            _state.update { it.copy(isSaving = true, errors = emptyMap(), error = null) }
             try {
                 if (drinkId == null) createDrink(dto, uploads)
                 else updateDrink(drinkId, dto, uploads)
@@ -223,6 +364,7 @@ class DrinkFormViewModel(
     }
 
     private fun load() {
+        cancelPhotoScan()
         cancelEnrichment()
         if (drinkId == null) {
             _state.value = DrinkFormState()
@@ -258,6 +400,11 @@ class DrinkFormViewModel(
     }
 
     private fun validate(state: DrinkFormState): Map<String, UiText> = buildMap {
+        if (
+            (state.scanNeedsAbv || state.abv.isNotBlank()) &&
+                state.abv.toDoubleOrNull()?.let { it.isFinite() && it in 0.0..100.0 } != true
+        )
+            put("form", UiText(Res.string.drink_scan_abv_required))
         if (state.name.isBlank()) put("name", UiText(Res.string.validation_name_required_short))
     }
 }

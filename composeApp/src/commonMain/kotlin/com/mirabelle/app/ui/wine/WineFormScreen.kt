@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.outlined.WineBar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -48,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,6 +76,7 @@ import com.mirabelle.app.ui.components.SectionBand
 import com.mirabelle.app.ui.forms.EditorialFormScaffold
 import com.mirabelle.app.ui.forms.EditorialTextField
 import com.mirabelle.app.ui.forms.ImageRemoveOverlayButton
+import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.app.ui.forms.rememberFormViewModelKey
 import com.mirabelle.shared.dto.WineEnrichmentResponseDto
 import com.mirabelle.shared.dto.WinePhotoRecognitionCandidateDto
@@ -505,7 +503,7 @@ private fun WineHeroPhotoEditor(
                         .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_choose_image),
                     icon = Icons.Outlined.Image,
                     onClick = {
@@ -513,7 +511,7 @@ private fun WineHeroPhotoEditor(
                         picker.pickFromLibrary()
                     },
                 )
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_take_photo),
                     icon = Icons.Filled.PhotoCamera,
                     onClick = {
@@ -522,7 +520,7 @@ private fun WineHeroPhotoEditor(
                     },
                 )
                 if (canScan) {
-                    ImageActionChip(
+                    PhotoActionChip(
                         label =
                             stringResource(
                                 if (isScanning) Res.string.action_scanning
@@ -538,13 +536,13 @@ private fun WineHeroPhotoEditor(
                         loading = isScanning,
                     )
                 }
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_use_image_url),
                     icon = Icons.Filled.ContentPaste,
                     onClick = { showUrlDialog = true },
                 )
                 if (state.image != null) {
-                    ImageActionChip(
+                    PhotoActionChip(
                         label = stringResource(Res.string.action_remove_image),
                         icon = Icons.Filled.Close,
                         onClick = onRemove,
@@ -599,50 +597,6 @@ private fun WineHeroPlaceholder(type: String, color: String, modifier: Modifier 
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(36.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImageActionChip(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    accent: Boolean = false,
-    enabled: Boolean = true,
-    loading: Boolean = false,
-) {
-    Surface(
-        modifier = Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
-        color = if (accent) Accent else CardBackground.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, if (accent) Accent else BorderRule),
-    ) {
-        TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    color = if (accent) Color.White else Accent,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (accent) Color.White else InkPrimary,
-                )
-            }
-            Spacer(Modifier.width(7.dp))
-            Text(
-                label,
-                color = if (accent) Color.White else InkPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
             )
         }
     }

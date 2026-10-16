@@ -368,4 +368,12 @@ Forma JSON esperada:
     <string name="drink_enrich_error">No se pudo rellenar esta bebida con IA. Inténtalo de nuevo en un momento.</string>
     <string name="image_picker_error">No se pudo abrir la foto. Inténtalo de nuevo.</string>
     <string name="image_picker_too_large">Elige una foto de menos de 12 MiB.</string>
+    <string name="drink_scan_help">Escanea la etiqueta de una botella. Una coincidencia clara se guarda con su foto; puedes revisar los resultados inciertos.</string>
+    <string name="drink_scan_error">No se pudo escanear la botella. La foto y el formulario se conservan. Inténtalo de nuevo.</string>
+    <string name="drink_scan_no_match">No hay una coincidencia completa. Revisa los datos extraídos y completa el formulario.</string>
+    <string name="drink_scan_abv_required">Introduce el porcentaje de alcohol de la etiqueta antes de guardar. Usa 0 solo para una bebida sin alcohol.</string>
+    <string name="drink_scan_bytes_required">Elige una foto o toma una para escanear una botella.</string>
+    <string name="drink_scan_retry">Escanear de nuevo</string>
+    <string name="drink_scan_candidates">Elige tu bebida</string>
+    <string name="drink_scan_add">Añadir esta bebida</string>
 </resources>

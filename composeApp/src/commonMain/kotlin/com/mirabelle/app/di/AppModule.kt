@@ -111,6 +111,7 @@ val appModule = module {
             updateDrink = get(),
             deleteDrink = get(),
             enrichDrink = get(),
+            recognizeDrinkPhoto = get(),
         )
     }
     viewModel { params ->

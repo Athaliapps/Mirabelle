@@ -463,4 +463,12 @@ Expected JSON shape:
     <string name="drink_enrich_error">Could not fill this drink with AI. Please try again shortly.</string>
     <string name="image_picker_error">Could not open the photo. Please try again.</string>
     <string name="image_picker_too_large">Choose a photo smaller than 12 MiB.</string>
+    <string name="drink_scan_help">Scan the label of one bottle. A clear match is saved with its photo; uncertain results can be reviewed.</string>
+    <string name="drink_scan_error">We could not scan this bottle. Your photo and form are still here. Try again.</string>
+    <string name="drink_scan_no_match">No complete match. Review the extracted details and finish the form.</string>
+    <string name="drink_scan_abv_required">Enter the alcohol percentage from the label before saving. Use 0 only for an alcohol-free drink.</string>
+    <string name="drink_scan_bytes_required">Choose a photo file or take a photo to scan a bottle.</string>
+    <string name="drink_scan_retry">Scan again</string>
+    <string name="drink_scan_candidates">Choose your drink</string>
+    <string name="drink_scan_add">Add this drink</string>
 </resources>

@@ -61,8 +61,8 @@ internal fun RecipeScanWaitingScreen(photo: PickedImage?, onCancel: () -> Unit) 
                         PickedImagePreview(
                             image = it,
                             modifier =
-                                Modifier.width(240.dp)
-                                    .height(190.dp)
+                                Modifier.fillMaxWidth()
+                                    .aspectRatio(4f / 3f)
                                     .clip(RoundedCornerShape(MirabelleRadius.field)),
                             contentScale = ContentScale.Fit,
                         )

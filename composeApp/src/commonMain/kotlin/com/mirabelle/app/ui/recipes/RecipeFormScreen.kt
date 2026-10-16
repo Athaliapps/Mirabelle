@@ -167,6 +167,9 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
             languageCode = languageCode,
         )
     }
+    if (state.isPhotoScanning) {
+        RecipeScanWaitingScreen(photo = state.scanPhoto, onCancel = viewModel::cancelPhotoScan)
+    }
 }
 
 @Composable

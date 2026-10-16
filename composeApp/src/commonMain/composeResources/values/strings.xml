@@ -481,4 +481,8 @@ Expected JSON shape:
     <string name="recipe_scan_retry">Read photo again</string>
     <string name="recipe_scan_quantity_review">Check ingredient quantities. Enter a positive amount or explicitly keep an ingredient without a fixed quantity.</string>
     <string name="recipe_scan_unquantified">Keep without a fixed quantity</string>
+    <string name="recipe_scan_waiting_title">Reading your recipe</string>
+    <string name="recipe_scan_waiting_body">We’re gathering the ingredients and instructions from your photo.</string>
+    <string name="recipe_scan_waiting_hint">This can take a few minutes. Your photo and any edits are kept if you cancel.</string>
+    <string name="recipe_scan_waiting_cancel">Cancel reading</string>
 </resources>

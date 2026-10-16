@@ -386,4 +386,8 @@ Forma JSON esperada:
     <string name="recipe_scan_retry">Leer la foto de nuevo</string>
     <string name="recipe_scan_quantity_review">Revisa las cantidades. Introduce una cantidad positiva o conserva explícitamente un ingrediente sin cantidad fija.</string>
     <string name="recipe_scan_unquantified">Conservar sin cantidad fija</string>
+    <string name="recipe_scan_waiting_title">Leyendo tu receta</string>
+    <string name="recipe_scan_waiting_body">Estamos extrayendo los ingredientes y las instrucciones de tu foto.</string>
+    <string name="recipe_scan_waiting_hint">Puede tardar unos minutos. Si cancelas, se conservarán tu foto y tus cambios.</string>
+    <string name="recipe_scan_waiting_cancel">Cancelar lectura</string>
 </resources>

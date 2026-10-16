@@ -3,16 +3,12 @@ package com.mirabelle.app.ui.drinks
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mirabelle.app.i18n.asString
 import com.mirabelle.app.images.PickedImage
-import com.mirabelle.app.images.rememberImagePickerLauncher
-import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.shared.dto.DrinkPhotoRecognitionCandidateDto
 import mirabelle.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -23,53 +19,14 @@ internal fun DrinkScanButton(
     onPicked: (PickedImage) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val picker = rememberImagePickerLauncher(onImagePicked = onPicked)
-    var chooseSource by remember { mutableStateOf(false) }
-    PhotoActionChip(
-        label =
-            stringResource(
-                if (state.isPhotoScanning) Res.string.action_scanning
-                else Res.string.action_scan_bottle
-            ),
-        icon = Icons.Outlined.AutoAwesome,
-        onClick = { chooseSource = true },
-        enabled = !state.isPhotoScanning && !state.isSaving && !state.isLoading && !state.saved,
-        accent = true,
-        loading = state.isPhotoScanning,
+    com.mirabelle.app.ui.forms.PhotoScanButton(
+        title = stringResource(Res.string.action_scan_bottle),
+        help = stringResource(Res.string.drink_scan_help),
+        scanning = state.isPhotoScanning,
+        enabled = !state.isSaving && !state.isLoading && !state.saved,
+        onPicked = onPicked,
+        onCancel = onCancel,
     )
-    if (state.isPhotoScanning)
-        TextButton(onClick = onCancel) { Text(stringResource(Res.string.action_cancel)) }
-    if (chooseSource)
-        AlertDialog(
-            onDismissRequest = { chooseSource = false },
-            title = { Text(stringResource(Res.string.action_scan_bottle)) },
-            text = { Text(stringResource(Res.string.drink_scan_help)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        chooseSource = false
-                        picker.takePhoto()
-                    }
-                ) {
-                    Text(stringResource(Res.string.action_take_photo))
-                }
-            },
-            dismissButton = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            chooseSource = false
-                            picker.pickFromLibrary()
-                        }
-                    ) {
-                        Text(stringResource(Res.string.action_choose_image))
-                    }
-                    TextButton(onClick = { chooseSource = false }) {
-                        Text(stringResource(Res.string.action_cancel))
-                    }
-                }
-            },
-        )
 }
 
 @Composable

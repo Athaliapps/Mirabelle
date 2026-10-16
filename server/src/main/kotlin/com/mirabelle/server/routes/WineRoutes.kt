@@ -68,7 +68,7 @@ fun Route.wineRoutes(
         post("/recognize-photo") {
             val upload =
                 try {
-                    call.receiveBottlePhotoRecognitionUpload()
+                    call.receivePhotoRecognitionUpload()
                 } catch (e: IllegalArgumentException) {
                     return@post call.respond(
                         HttpStatusCode.BadRequest,

@@ -10,12 +10,15 @@ import com.mirabelle.shared.dto.MeasurementTokenRequestDto
 import com.mirabelle.shared.dto.RecipeDto
 import com.mirabelle.shared.dto.RecipeImportRequestDto
 import com.mirabelle.shared.dto.RecipeMutationDto
+import com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto
 import com.mirabelle.shared.dto.RecipeStepMutationDto
 import com.mirabelle.shared.dto.RecipeWinePairingRequestDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.*
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -23,6 +26,8 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
@@ -41,6 +46,39 @@ class KtorRecipeRepository(private val httpClient: HttpClient, private val baseU
 
     override suspend fun getRecipeById(id: String): RecipeDto {
         return httpClient.get("$baseUrl/api/recipes/$id").body()
+    }
+
+    override suspend fun recognizeRecipePhoto(
+        image: ImageUploadDto,
+        language: String,
+    ): RecipePhotoRecognitionResponseDto {
+        requireNotNull(image.bytes) { "Recipe recognition requires image bytes" }
+        return httpClient
+            .post("$baseUrl/api/recipes/recognize-photo") {
+                timeout {
+                    requestTimeoutMillis = 210_000
+                    socketTimeoutMillis = 210_000
+                }
+                setBody(
+                    MultiPartFormDataContent(
+                        formData {
+                            append("language", language)
+                            append(
+                                "file",
+                                image.bytes,
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, image.contentType)
+                                    append(
+                                        HttpHeaders.ContentDisposition,
+                                        "filename=\"recipe-photo\"",
+                                    )
+                                },
+                            )
+                        }
+                    )
+                )
+            }
+            .body()
     }
 
     override suspend fun importRecipe(url: String): RecipeMutationDto {
@@ -165,6 +203,11 @@ interface RecipeRepository {
     suspend fun getRecipes(query: String? = null): List<RecipeDto>
 
     suspend fun getRecipeById(id: String): RecipeDto
+
+    suspend fun recognizeRecipePhoto(
+        image: ImageUploadDto,
+        language: String,
+    ): RecipePhotoRecognitionResponseDto
 
     suspend fun importRecipe(url: String): RecipeMutationDto
 

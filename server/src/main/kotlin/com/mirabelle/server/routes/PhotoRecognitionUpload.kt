@@ -5,10 +5,9 @@ import io.ktor.http.content.PartData
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveMultipart
 
-internal data class BottlePhotoRecognitionUpload(val image: UploadedImagePart, val language: String)
+internal data class PhotoRecognitionUpload(val image: UploadedImagePart, val language: String)
 
-internal suspend fun ApplicationCall.receiveBottlePhotoRecognitionUpload():
-    BottlePhotoRecognitionUpload {
+internal suspend fun ApplicationCall.receivePhotoRecognitionUpload(): PhotoRecognitionUpload {
     val maxBytes = System.getenv("MIRABELLE_MAX_IMAGE_BYTES")?.toLongOrNull() ?: 12_582_912L
     val multipart = receiveMultipart()
     var upload: UploadedImagePart? = null
@@ -24,14 +23,14 @@ internal suspend fun ApplicationCall.receiveBottlePhotoRecognitionUpload():
                     val bytes =
                         part.readBytesWithLimit(
                             maxBytes = maxBytes,
-                            tempPrefix = "mirabelle-wine-photo-",
+                            tempPrefix = "mirabelle-photo-",
                             tempSuffix = ".img",
                             tooLargeMessage = "Image file is too large",
                         )
                     upload =
                         UploadedImagePart(
                             uploadKey = part.name ?: "file",
-                            fileName = part.originalFileName ?: "wine-photo",
+                            fileName = part.originalFileName ?: "photo",
                             contentType = part.contentType?.toString().orEmpty(),
                             bytes = bytes,
                         )
@@ -48,7 +47,7 @@ internal suspend fun ApplicationCall.receiveBottlePhotoRecognitionUpload():
         }
     }
 
-    return BottlePhotoRecognitionUpload(
+    return PhotoRecognitionUpload(
         image = upload ?: throw IllegalArgumentException("Missing image file"),
         language = language,
     )

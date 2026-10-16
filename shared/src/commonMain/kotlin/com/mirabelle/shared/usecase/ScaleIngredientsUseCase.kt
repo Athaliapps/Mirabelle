@@ -30,7 +30,7 @@ class ScaleIngredientsUseCase {
             val rounded = kotlin.math.round(value * 100) / 100
             return when {
                 rounded == rounded.toInt().toDouble() -> rounded.toInt().toString()
-                rounded * 10 == (rounded * 10).toInt().toDouble() -> rounded.toString().dropLast(2)
+                rounded * 10 == (rounded * 10).toInt().toDouble() -> rounded.toString()
                 else -> rounded.toString()
             }
         }

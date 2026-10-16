@@ -29,6 +29,7 @@ fun Route.recipeRoutes(
 ) {
     val importer = RecipeImporter(importSettingsDao, recipeImageSearch)
     route("/api/recipes") {
+        recipePhotoRecognitionRoute(wineAiEnrichmentService)
         get {
             val query = call.request.queryParameters["q"]
             call.respond(dao.getAll(query))

@@ -67,6 +67,7 @@ import com.mirabelle.shared.usecase.MergeIngredientsUseCase
 import com.mirabelle.shared.usecase.MergeShoppingListUseCase
 import com.mirabelle.shared.usecase.ParseCookingTimersUseCase
 import com.mirabelle.shared.usecase.RecognizeDrinkPhotoUseCase
+import com.mirabelle.shared.usecase.RecognizeRecipePhotoUseCase
 import com.mirabelle.shared.usecase.RecognizeWinePhotoUseCase
 import com.mirabelle.shared.usecase.SaveShoppingStateUseCase
 import com.mirabelle.shared.usecase.ScaleIngredientsUseCase
@@ -128,6 +129,7 @@ val sharedModule = module {
     factory { ParseCookingTimersUseCase() }
     factory { CreateRecipeUseCase(get()) }
     factory { ImportRecipeUseCase(get()) }
+    factory { RecognizeRecipePhotoUseCase(get()) }
     factory { UpdateRecipeUseCase(get()) }
     factory { EnrichRecipeWinePairingNotesUseCase(get()) }
     factory { DeleteRecipeUseCase(get()) }

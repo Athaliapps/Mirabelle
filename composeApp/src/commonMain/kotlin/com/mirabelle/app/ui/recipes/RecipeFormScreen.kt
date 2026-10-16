@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,6 +107,8 @@ import mirabelle.composeapp.generated.resources.recipe_delete_title
 import mirabelle.composeapp.generated.resources.recipe_detail_cooking_steps
 import mirabelle.composeapp.generated.resources.recipe_form_information
 import mirabelle.composeapp.generated.resources.recipe_importing
+import mirabelle.composeapp.generated.resources.recipe_scan_quantity_review
+import mirabelle.composeapp.generated.resources.recipe_scan_unquantified
 import mirabelle.composeapp.generated.resources.recipe_step_image_delete_body
 import mirabelle.composeapp.generated.resources.recipe_step_image_delete_title
 import mirabelle.composeapp.generated.resources.recipe_wine_pairing_notes
@@ -129,6 +132,7 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
     val languageCode = LanguageState.current.code
 
     LaunchedEffect(recipeId) { viewModel.reload() }
+    DisposableEffect(viewModel) { onDispose { viewModel.leaveForm() } }
 
     val isEditing = recipeId != null
     val fallbackTitle =
@@ -178,6 +182,7 @@ private fun RecipeFormContent(
         verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 18.dp),
     ) {
         if (!isEditing) {
+            RecipeScanControls(state, viewModel, languageCode)
             ImportFromUrlEditor(state = state, viewModel = viewModel, compact = compact)
         }
 
@@ -368,7 +373,7 @@ private fun ImportFromUrlEditor(
                     value = state.importUrl,
                     onChange = viewModel::updateImportUrl,
                     label = stringResource(Res.string.field_import_url),
-                    enabled = !state.isImporting,
+                    enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
                 )
                 ImportButton(state = state, onClick = viewModel::importFromUrl)
             }
@@ -382,7 +387,7 @@ private fun ImportFromUrlEditor(
                     value = state.importUrl,
                     onChange = viewModel::updateImportUrl,
                     label = stringResource(Res.string.field_import_url),
-                    enabled = !state.isImporting,
+                    enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
                     modifier = Modifier.weight(1f),
                 )
                 ImportButton(state = state, onClick = viewModel::importFromUrl)
@@ -395,7 +400,11 @@ private fun ImportFromUrlEditor(
 private fun ImportButton(state: RecipeFormState, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        enabled = state.importUrl.isNotBlank() && !state.isImporting,
+        enabled =
+            state.importUrl.isNotBlank() &&
+                !state.isImporting &&
+                !state.isPhotoScanning &&
+                !state.isSaving,
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
         modifier = Modifier.heightIn(min = 56.dp),
     ) {
@@ -517,6 +526,18 @@ private fun IngredientsEditor(
                 },
                 onRemove = { viewModel.removeIngredient(index) },
             )
+            ingredient.sourceLine?.let {
+                Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            if (ingredient.quantityNeedsReview) {
+                Text(
+                    stringResource(Res.string.recipe_scan_quantity_review),
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { viewModel.acceptUnquantifiedIngredient(index) }) {
+                    Text(stringResource(Res.string.recipe_scan_unquantified))
+                }
+            }
         }
         Spacer(Modifier.height(14.dp))
         AddRowButton(

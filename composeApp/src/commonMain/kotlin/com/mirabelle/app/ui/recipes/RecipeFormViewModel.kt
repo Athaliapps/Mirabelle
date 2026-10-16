@@ -7,6 +7,7 @@ import com.mirabelle.app.images.EditableImage
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.shared.dto.RecipeIngredientDto
 import com.mirabelle.shared.dto.RecipeMutationDto
+import com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto
 import com.mirabelle.shared.dto.RecipeStepMutationDto
 import com.mirabelle.shared.repository.RecipeInUseException
 import com.mirabelle.shared.usecase.CreateRecipeUseCase
@@ -14,12 +15,14 @@ import com.mirabelle.shared.usecase.DeleteRecipeUseCase
 import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
 import com.mirabelle.shared.usecase.GetRecipeDetailUseCase
 import com.mirabelle.shared.usecase.ImportRecipeUseCase
+import com.mirabelle.shared.usecase.RecognizeRecipePhotoUseCase
 import com.mirabelle.shared.usecase.UpdateRecipeUseCase
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import mirabelle.composeapp.generated.resources.*
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.recipe_error_delete
 import mirabelle.composeapp.generated.resources.recipe_error_import
@@ -34,6 +37,11 @@ import mirabelle.composeapp.generated.resources.validation_enter_servings
 import mirabelle.composeapp.generated.resources.validation_name_required
 
 data class RecipeFormState(
+    val scanPhoto: PickedImage? = null,
+    val isPhotoScanning: Boolean = false,
+    val photoScanError: UiText? = null,
+    val photoScanMessage: UiText? = null,
+    val photoScanWarnings: List<String> = emptyList(),
     val name: String = "",
     val time: String = "",
     val servings: String = "",
@@ -57,6 +65,8 @@ data class RecipeFormState(
 )
 
 data class EditableIngredient(
+    val sourceLine: String? = null,
+    val quantityNeedsReview: Boolean = false,
     val ingredientId: String? = null,
     val qty: String = "",
     val unit: String = "",
@@ -73,11 +83,176 @@ class RecipeFormViewModel(
     private val updateRecipe: UpdateRecipeUseCase,
     private val deleteRecipe: DeleteRecipeUseCase,
     private val enrichWinePairingNotes: EnrichRecipeWinePairingNotesUseCase,
+    private val recognizeRecipePhoto: RecognizeRecipePhotoUseCase,
+    private val testScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
     val state: StateFlow<RecipeFormState> = _state.asStateFlow()
 
+    private val scope
+        get() = testScope ?: viewModelScope
+
+    private var revision = 0L
+    private var scanJob: Job? = null
+    private var importJob: Job? = null
+    private var hasUserEdits = false
+    private var leftForm = false
+    private var saveCompleted = false
+
+    private fun edit(transform: (RecipeFormState) -> RecipeFormState) {
+        if (_state.value.isSaving || saveCompleted || leftForm) return
+        cancelPhotoScan()
+        importJob?.cancel()
+        hasUserEdits = true
+        _state.update { transform(it).copy(isImporting = false) }
+    }
+
+    fun cancelPhotoScan() {
+        revision++
+        scanJob?.cancel()
+        scanJob = null
+        _state.update { it.copy(isPhotoScanning = false, photoScanError = null) }
+    }
+
+    fun leaveForm() {
+        leftForm = true
+        cancelPhotoScan()
+        importJob?.cancel()
+        _state.update { it.copy(scanPhoto = null, isImporting = false) }
+    }
+
+    fun removeScanPhoto() {
+        cancelPhotoScan()
+        _state.update { it.copy(scanPhoto = null) }
+    }
+
+    fun scanRecipePhoto(photo: PickedImage, language: String) {
+        val current = _state.value
+        if (
+            recipeId != null ||
+                current.isSaving ||
+                current.isLoading ||
+                current.isImporting ||
+                saveCompleted ||
+                leftForm
+        )
+            return
+        if (current.isPhotoScanning && current.scanPhoto?.uploadKey == photo.uploadKey) return
+        cancelPhotoScan()
+        val requestRevision = ++revision
+        val mayAutoSave = !hasUserEdits
+        _state.update {
+            it.copy(
+                scanPhoto = photo,
+                isPhotoScanning = true,
+                photoScanError = null,
+                photoScanMessage = null,
+                photoScanWarnings = emptyList(),
+                error = null,
+            )
+        }
+        scanJob =
+            scope.launch {
+                try {
+                    val upload = requireNotNull(EditableImage(picked = photo).upload())
+                    requireNotNull(upload.bytes)
+                    val result = recognizeRecipePhoto(upload, language).sanitized()
+                    if (requestRevision != revision || leftForm) return@launch
+                    _state.update {
+                        it.copy(isPhotoScanning = false, photoScanWarnings = result.warnings)
+                    }
+                    when (result.status) {
+                        "single" -> {
+                            applyPhotoFacts(result)
+                            hasUserEdits = true
+                            if (mayAutoSave && result.canAutoSave()) save()
+                            else
+                                _state.update {
+                                    it.copy(
+                                        photoScanMessage = UiText(Res.string.recipe_scan_review)
+                                    )
+                                }
+                        }
+                        "multiple" ->
+                            _state.update {
+                                it.copy(photoScanMessage = UiText(Res.string.recipe_scan_multiple))
+                            }
+                        else ->
+                            _state.update {
+                                it.copy(
+                                    photoScanMessage = UiText(Res.string.recipe_scan_unreadable)
+                                )
+                            }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (requestRevision == revision && !leftForm)
+                        _state.update {
+                            it.copy(
+                                isPhotoScanning = false,
+                                photoScanError = UiText(Res.string.recipe_scan_error),
+                            )
+                        }
+                }
+            }
+    }
+
+    fun retryPhotoScan(language: String) {
+        if (_state.value.photoScanError == null) return
+        _state.value.scanPhoto?.let { scanRecipePhoto(it, language) }
+    }
+
+    private fun applyPhotoFacts(result: RecipePhotoRecognitionResponseDto) {
+        _state.update { current ->
+            current.copy(
+                name = current.name.ifBlank { result.name.orEmpty() },
+                time = current.time.ifBlank { result.time?.toString().orEmpty() },
+                servings = current.servings.ifBlank { result.servings?.toString().orEmpty() },
+                ingredients =
+                    if (
+                        current.ingredients.all {
+                            it.name.isBlank() && it.qty.isBlank() && it.unit.isBlank()
+                        }
+                    )
+                        result.ingredients
+                            .map {
+                                EditableIngredient(
+                                    sourceLine = it.rawLine,
+                                    quantityNeedsReview = !it.isComplete(),
+                                    name = it.name ?: it.rawLine,
+                                    qty = it.qty?.toString().orEmpty(),
+                                    unit = it.unit.orEmpty(),
+                                )
+                            }
+                            .ifEmpty { current.ingredients }
+                    else current.ingredients,
+                steps =
+                    if (current.steps.all { it.text.isBlank() && it.images.isEmpty() })
+                        result.steps.map { EditableStep(it) }.ifEmpty { current.steps }
+                    else current.steps,
+            )
+        }
+    }
+
+    fun acceptUnquantifiedIngredient(index: Int) {
+        edit {
+            it.copy(
+                ingredients =
+                    it.ingredients.mapIndexed { i, ingredient ->
+                        if (i == index) ingredient.copy(qty = "", quantityNeedsReview = false)
+                        else ingredient
+                    }
+            )
+        }
+    }
+
     fun reload() {
+        cancelPhotoScan()
+        importJob?.cancel()
+        leftForm = false
+        saveCompleted = false
+        hasUserEdits = false
         load()
     }
 
@@ -91,7 +266,7 @@ class RecipeFormViewModel(
 
     fun delete() {
         val id = recipeId ?: return
-        viewModelScope.launch {
+        scope.launch {
             _state.update { it.copy(isSaving = true, error = null) }
             try {
                 deleteRecipe(id)
@@ -115,32 +290,31 @@ class RecipeFormViewModel(
         }
     }
 
-    fun updateName(value: String) = _state.update { it.copy(name = value) }
+    fun updateName(value: String) = edit { it.copy(name = value) }
 
-    fun updateTime(value: String) = _state.update { it.copy(time = value.filter(Char::isDigit)) }
+    fun updateTime(value: String) = edit { it.copy(time = value.filter(Char::isDigit)) }
 
-    fun updateServings(value: String) =
-        _state.update { it.copy(servings = value.filter(Char::isDigit)) }
+    fun updateServings(value: String) = edit { it.copy(servings = value.filter(Char::isDigit)) }
 
-    fun updateRating(value: Int?) = _state.update { it.copy(rating = value) }
+    fun updateRating(value: Int?) = edit { it.copy(rating = value) }
 
-    fun updateImage(image: PickedImage) =
-        _state.update {
-            it.copy(
-                image = EditableImage(picked = image),
-                imageSourceUrl = null,
-                imageOriginalUrl = null,
-            )
-        }
+    fun updateImage(image: PickedImage) = edit {
+        it.copy(
+            image = EditableImage(picked = image),
+            imageSourceUrl = null,
+            imageOriginalUrl = null,
+        )
+    }
 
-    fun removeImage() =
-        _state.update { it.copy(image = null, imageSourceUrl = null, imageOriginalUrl = null) }
+    fun removeImage() = edit {
+        it.copy(image = null, imageSourceUrl = null, imageOriginalUrl = null)
+    }
 
-    fun updateWinePairingNotes(value: String) = _state.update { it.copy(winePairingNotes = value) }
+    fun updateWinePairingNotes(value: String) = edit { it.copy(winePairingNotes = value) }
 
     fun fillWinePairingNotesWithAi(languageCode: String) {
         val id = recipeId ?: return
-        viewModelScope.launch {
+        scope.launch {
             _state.update { it.copy(isFillingWinePairingNotes = true, error = null) }
             try {
                 val notes = enrichWinePairingNotes(id, languageCode)
@@ -158,86 +332,112 @@ class RecipeFormViewModel(
         }
     }
 
-    fun updateImportUrl(value: String) = _state.update { it.copy(importUrl = value) }
+    fun updateImportUrl(value: String) = edit { it.copy(importUrl = value) }
 
     fun importFromUrl() {
         val url = _state.value.importUrl.trim()
-        if (url.isBlank()) return
-        viewModelScope.launch {
-            _state.update {
-                it.copy(isImporting = true, error = null, validationErrors = emptyMap())
-            }
-            try {
-                val recipe = importRecipe(url)
+        if (
+            url.isBlank() ||
+                _state.value.isImporting ||
+                _state.value.isPhotoScanning ||
+                _state.value.isSaving ||
+                saveCompleted ||
+                leftForm
+        )
+            return
+        val requestRevision = ++revision
+        hasUserEdits = true
+        _state.update { it.copy(isImporting = true) }
+        importJob =
+            scope.launch {
                 _state.update {
-                    it.copy(
-                        name = recipe.name,
-                        time = recipe.time.toString(),
-                        servings = recipe.servings.toString(),
-                        rating = recipe.rating,
-                        sourceUrl = recipe.sourceUrl,
-                        imageSourceUrl = recipe.imageSourceUrl,
-                        imageOriginalUrl = recipe.imageOriginalUrl,
-                        image =
-                            recipe.importedCover?.let { cover -> EditableImage(candidate = cover) },
-                        ingredients =
-                            recipe.ingredients
-                                .map { ingredient ->
-                                    EditableIngredient(
-                                        ingredientId = ingredient.ingredientId,
-                                        qty =
-                                            ingredient.qty
-                                                .takeIf { qty -> qty > 0.0 }
-                                                ?.toString()
-                                                ?.trimEnd('0')
-                                                ?.trimEnd('.')
-                                                .orEmpty(),
-                                        unit = ingredient.unit,
-                                        name = ingredient.name,
-                                    )
-                                }
-                                .ifEmpty { listOf(EditableIngredient()) },
-                        steps =
-                            recipe.steps
-                                .map { step -> EditableStep(text = step.text) }
-                                .ifEmpty { listOf(EditableStep()) },
-                        isImporting = false,
-                    )
+                    it.copy(isImporting = true, error = null, validationErrors = emptyMap())
                 }
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isImporting = false,
-                        error = UiText(Res.string.recipe_error_import, e.message),
-                    )
+                try {
+                    val recipe = importRecipe(url)
+                    if (requestRevision != revision || leftForm) return@launch
+                    _state.update {
+                        it.copy(
+                            name = recipe.name,
+                            time = recipe.time.toString(),
+                            servings = recipe.servings.toString(),
+                            rating = recipe.rating,
+                            sourceUrl = recipe.sourceUrl,
+                            imageSourceUrl = recipe.imageSourceUrl,
+                            imageOriginalUrl = recipe.imageOriginalUrl,
+                            image =
+                                recipe.importedCover?.let { cover ->
+                                    EditableImage(candidate = cover)
+                                },
+                            ingredients =
+                                recipe.ingredients
+                                    .map { ingredient ->
+                                        EditableIngredient(
+                                            ingredientId = ingredient.ingredientId,
+                                            qty =
+                                                ingredient.qty
+                                                    .takeIf { qty -> qty > 0.0 }
+                                                    ?.toString()
+                                                    ?.trimEnd('0')
+                                                    ?.trimEnd('.')
+                                                    .orEmpty(),
+                                            unit = ingredient.unit,
+                                            name = ingredient.name,
+                                        )
+                                    }
+                                    .ifEmpty { listOf(EditableIngredient()) },
+                            steps =
+                                recipe.steps
+                                    .map { step -> EditableStep(text = step.text) }
+                                    .ifEmpty { listOf(EditableStep()) },
+                            isImporting = false,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (requestRevision != revision || leftForm) return@launch
+                    _state.update {
+                        it.copy(
+                            isImporting = false,
+                            error = UiText(Res.string.recipe_error_import, e.message),
+                        )
+                    }
                 }
             }
-        }
     }
 
     fun updateIngredient(index: Int, ingredient: EditableIngredient) {
-        _state.update {
+        edit {
             it.copy(
                 ingredients =
                     it.ingredients.mapIndexed { i, current ->
-                        if (i == index) ingredient else current
+                        if (i == index)
+                            ingredient.copy(
+                                sourceLine = current.sourceLine,
+                                quantityNeedsReview =
+                                    current.quantityNeedsReview &&
+                                        !(ingredient.qty.toDoubleOrNull()?.let {
+                                            it.isFinite() && it > 0
+                                        } ?: false),
+                            )
+                        else current
                     }
             )
         }
     }
 
-    fun addIngredient() =
-        _state.update { it.copy(ingredients = it.ingredients + EditableIngredient()) }
+    fun addIngredient() = edit { it.copy(ingredients = it.ingredients + EditableIngredient()) }
 
     fun removeIngredient(index: Int) {
-        _state.update {
+        edit {
             val updated = it.ingredients.filterIndexed { i, _ -> i != index }
             it.copy(ingredients = updated.ifEmpty { listOf(EditableIngredient()) })
         }
     }
 
     fun updateStep(index: Int, value: String) {
-        _state.update {
+        edit {
             it.copy(
                 steps =
                     it.steps.mapIndexed { i, current ->
@@ -247,17 +447,17 @@ class RecipeFormViewModel(
         }
     }
 
-    fun addStep() = _state.update { it.copy(steps = it.steps + EditableStep()) }
+    fun addStep() = edit { it.copy(steps = it.steps + EditableStep()) }
 
     fun removeStep(index: Int) {
-        _state.update {
+        edit {
             val updated = it.steps.filterIndexed { i, _ -> i != index }
             it.copy(steps = updated.ifEmpty { listOf(EditableStep()) })
         }
     }
 
     fun addStepImage(index: Int, image: PickedImage) {
-        _state.update {
+        edit {
             it.copy(
                 steps =
                     it.steps.mapIndexed { i, step ->
@@ -270,7 +470,7 @@ class RecipeFormViewModel(
     }
 
     fun removeStepImage(stepIndex: Int, imageIndex: Int) {
-        _state.update {
+        edit {
             it.copy(
                 steps =
                     it.steps.mapIndexed { i, step ->
@@ -288,14 +488,23 @@ class RecipeFormViewModel(
 
     fun save() {
         val current = _state.value
+        if (
+            current.isSaving ||
+                current.isLoading ||
+                current.isPhotoScanning ||
+                current.isImporting ||
+                saveCompleted ||
+                leftForm
+        )
+            return
         val errors = validate(current)
         if (errors.isNotEmpty()) {
             _state.update { it.copy(validationErrors = errors) }
             return
         }
 
-        viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, error = null, validationErrors = emptyMap()) }
+        _state.update { it.copy(isSaving = true, error = null, validationErrors = emptyMap()) }
+        scope.launch {
             try {
                 val dto =
                     RecipeMutationDto(
@@ -335,7 +544,8 @@ class RecipeFormViewModel(
                         current.steps.flatMap { step -> step.images.mapNotNull { it.upload() } }
                 if (recipeId == null) createRecipe(dto, uploads)
                 else updateRecipe(recipeId, dto, uploads)
-                _state.update { it.copy(isSaving = false, saved = true) }
+                saveCompleted = true
+                _state.update { it.copy(isSaving = false, saved = true, scanPhoto = null) }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
@@ -348,7 +558,7 @@ class RecipeFormViewModel(
     }
 
     private fun load() {
-        viewModelScope.launch {
+        scope.launch {
             if (recipeId == null) {
                 _state.value = RecipeFormState()
                 return@launch
@@ -404,12 +614,20 @@ class RecipeFormViewModel(
     private fun validate(state: RecipeFormState): Map<String, UiText> {
         val errors = mutableMapOf<String, UiText>()
         if (state.name.isBlank()) errors["name"] = UiText(Res.string.validation_name_required)
-        if (state.time.toIntOrNull() == null)
+        if (state.time.toIntOrNull()?.let { it >= 0 } != true)
             errors["time"] = UiText(Res.string.validation_enter_minutes)
         if ((state.servings.toIntOrNull() ?: 0) <= 0)
             errors["servings"] = UiText(Res.string.validation_enter_servings)
         if (state.ingredients.none { it.name.isNotBlank() })
             errors["ingredients"] = UiText(Res.string.validation_add_ingredient)
+        if (
+            state.ingredients.any {
+                it.quantityNeedsReview ||
+                    (it.qty.isNotBlank() &&
+                        it.qty.toDoubleOrNull()?.let { q -> q.isFinite() && q > 0 } != true)
+            }
+        )
+            errors["ingredients"] = UiText(Res.string.recipe_scan_quantity_review)
         if (state.steps.none { it.text.isNotBlank() })
             errors["steps"] = UiText(Res.string.validation_add_step)
         return errors

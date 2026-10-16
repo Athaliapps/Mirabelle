@@ -37,6 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -227,10 +228,10 @@ class WineAiEnrichmentService(
         )
     }
 
-    suspend fun recognizeDrinkPhoto(
+    private fun validatedPhotoRecognitionRequest(
         upload: UploadedImagePart,
         language: String,
-    ): DrinkPhotoRecognitionResponseDto {
+    ): ChatCompletionRequest {
         require(language.length <= 16) { "Invalid language" }
         require(
             upload.bytes.isNotEmpty() &&
@@ -257,7 +258,87 @@ class WineAiEnrichmentService(
                     bytes.copyOfRange(8, 12).decodeToString() == "WEBP" -> "image/webp"
                 else -> throw IllegalArgumentException("Unsupported image type")
             }
-        val base = photoRecognitionRequest(upload.copy(contentType = type), language)
+        return photoRecognitionRequest(upload.copy(contentType = type), language)
+    }
+
+    suspend fun recognizeRecipePhoto(
+        upload: UploadedImagePart,
+        language: String,
+    ): com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto {
+        val base = validatedPhotoRecognitionRequest(upload, language)
+        val request =
+            base.copy(
+                messages =
+                    listOf(
+                        textMessage(
+                            "system",
+                            recipePhotoRecognitionPrompt(language) +
+                                if (usesDeepSeekEndpoint(endpoint))
+                                    "\nRequired JSON schema: " +
+                                        recipePhotoRecognitionResponseFormat()["json_schema"]
+                                else "",
+                        ),
+                        ChatCompletionMessage(
+                            "user",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("type", "text")
+                                        put(
+                                            "text",
+                                            "Read this written recipe photo and return Mirabelle recipe JSON only.",
+                                        )
+                                    }
+                                )
+                                add(base.messages.last().content.jsonArray.last())
+                            },
+                        ),
+                    ),
+                responseFormat =
+                    if (usesDeepSeekEndpoint(endpoint)) wineJsonObjectResponseFormat()
+                    else recipePhotoRecognitionResponseFormat(),
+            )
+        val content =
+            try {
+                chatCompletionContent(
+                    request,
+                    operation = "recipe_photo_recognition",
+                    inputForLogs = mapOf("byteCount" to upload.bytes.size, "language" to language),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: WineEnrichmentServiceException) {
+                throw WineEnrichmentServiceException(
+                    e.status,
+                    "Recipe photo recognition could not be completed.",
+                )
+            } catch (_: Exception) {
+                throw WineEnrichmentServiceException(
+                    HttpStatusCode.BadGateway,
+                    "Recipe photo recognition is temporarily unavailable.",
+                )
+            }
+        return runCatching {
+                json
+                    .decodeFromString<com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto>(
+                        content
+                    )
+                    .sanitized()
+            }
+            .getOrElse {
+                throw WineEnrichmentServiceException(
+                    HttpStatusCode.BadGateway,
+                    "AI provider returned invalid recipe photo recognition JSON.",
+                )
+            }
+    }
+
+    suspend fun recognizeDrinkPhoto(
+        upload: UploadedImagePart,
+        language: String,
+    ): DrinkPhotoRecognitionResponseDto {
+        val base = validatedPhotoRecognitionRequest(upload, language)
+        val bytes = upload.bytes
         val prompt =
             "You identify bottled drinks for Mirabelle from visible label evidence. Return only JSON with candidates (zero to three), extracted (fallback facts or null), and warnings. " +
                 "Each candidate has id, label, name, producer, category, origin, abv, pairings, notes, confidence (0 to 1), evidence and warnings. " +
@@ -452,6 +533,15 @@ class WineAiEnrichmentService(
         }
 
         val body = json.decodeFromString<ChatCompletionResponse>(responseText)
+        if (
+            operation == "recipe_photo_recognition" &&
+                body.choices.firstOrNull()?.finishReason in setOf("length", "content_filter")
+        ) {
+            throw WineEnrichmentServiceException(
+                HttpStatusCode.BadGateway,
+                "Recipe photo recognition returned an incomplete response.",
+            )
+        }
         val content =
             body.choices.firstOrNull()?.message?.content?.takeIf { it.isNotBlank() }
                 ?: throw WineEnrichmentServiceException(
@@ -1298,6 +1388,10 @@ private data class ChatCompletionRequest(
 @Serializable
 private data class ChatCompletionResponse(val choices: List<ChatCompletionChoice> = emptyList())
 
-@Serializable private data class ChatCompletionChoice(val message: ChatCompletionChoiceMessage)
+@Serializable
+private data class ChatCompletionChoice(
+    val message: ChatCompletionChoiceMessage,
+    @SerialName("finish_reason") val finishReason: String? = null,
+)
 
 @Serializable private data class ChatCompletionChoiceMessage(val content: String? = null)

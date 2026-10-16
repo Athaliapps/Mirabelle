@@ -75,6 +75,8 @@ class RemoteAiGatewayClientTest {
                         val content =
                             if (payload.operation == "drink_enrichment")
                                 "{\"name\":\"Gin\",\"abv\":40}"
+                            else if (payload.operation == "recipe_photo_recognition")
+                                """{"status":"single","name":"Photo recipe","warnings":[]}"""
                             else if (payload.operation == "recipe_wine_pairing")
                                 "{\"notes\":\"Loire white\"}"
                             else
@@ -147,7 +149,26 @@ class RemoteAiGatewayClientTest {
                     .abv,
             )
             assertEquals(
-                listOf("recipe_wine_pairing", "wine_photo_recognition", "drink_enrichment"),
+                "Photo recipe",
+                service
+                    .recognizeRecipePhoto(
+                        UploadedImagePart(
+                            "photo",
+                            "recipe.jpg",
+                            "image/jpeg",
+                            byteArrayOf(255.toByte(), 216.toByte(), 255.toByte()),
+                        ),
+                        "en",
+                    )
+                    .name,
+            )
+            assertEquals(
+                listOf(
+                    "recipe_wine_pairing",
+                    "wine_photo_recognition",
+                    "drink_enrichment",
+                    "recipe_photo_recognition",
+                ),
                 completions.map { it.operation },
             )
             assertTrue(

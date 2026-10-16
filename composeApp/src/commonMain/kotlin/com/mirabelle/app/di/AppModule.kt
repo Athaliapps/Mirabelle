@@ -90,6 +90,7 @@ val appModule = module {
             updateRecipe = get(),
             deleteRecipe = get(),
             enrichWinePairingNotes = get(),
+            recognizeRecipePhoto = get(),
         )
     }
     viewModel { params ->

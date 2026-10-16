@@ -376,4 +376,14 @@ Forma JSON esperada:
     <string name="drink_scan_retry">Escanear de nuevo</string>
     <string name="drink_scan_candidates">Elige tu bebida</string>
     <string name="drink_scan_add">Añadir esta bebida</string>
+    <string name="recipe_scan_action">Escanear una receta</string>
+    <string name="recipe_scan_help">Fotografía una receta escrita completa. Los resultados claros se guardan automáticamente; los incompletos se abren para revisar.</string>
+    <string name="recipe_scan_temporary">Esta foto solo se usa para leer la receta y no se guardará como su imagen.</string>
+    <string name="recipe_scan_review">Revisa la receta extraída y completa los datos que falten o sean dudosos antes de guardarla.</string>
+    <string name="recipe_scan_multiple">Se ven varias recetas. Fotografía una sola receta completa.</string>
+    <string name="recipe_scan_unreadable">No se encontró una receta escrita legible. Prueba una foto más clara de los ingredientes y las instrucciones.</string>
+    <string name="recipe_scan_error">No se pudo leer esta receta. Se conservan la foto y el formulario; puedes reintentarlo.</string>
+    <string name="recipe_scan_retry">Leer la foto de nuevo</string>
+    <string name="recipe_scan_quantity_review">Revisa las cantidades. Introduce una cantidad positiva o conserva explícitamente un ingrediente sin cantidad fija.</string>
+    <string name="recipe_scan_unquantified">Conservar sin cantidad fija</string>
 </resources>

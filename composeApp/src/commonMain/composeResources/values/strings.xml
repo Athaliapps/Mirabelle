@@ -471,4 +471,14 @@ Expected JSON shape:
     <string name="drink_scan_retry">Scan again</string>
     <string name="drink_scan_candidates">Choose your drink</string>
     <string name="drink_scan_add">Add this drink</string>
+    <string name="recipe_scan_action">Scan a recipe</string>
+    <string name="recipe_scan_help">Photograph one complete written recipe. Clear results save automatically; incomplete results open for review.</string>
+    <string name="recipe_scan_temporary">This photo is used only to read the recipe and will not be saved as its image.</string>
+    <string name="recipe_scan_review">Review the extracted recipe and complete any missing or uncertain details before saving.</string>
+    <string name="recipe_scan_multiple">Several recipes are visible. Take a photo focused on one complete recipe.</string>
+    <string name="recipe_scan_unreadable">No readable written recipe found. Try a clearer photo of the ingredients and instructions.</string>
+    <string name="recipe_scan_error">Could not read this recipe. Your photo and form are kept; you can retry.</string>
+    <string name="recipe_scan_retry">Read photo again</string>
+    <string name="recipe_scan_quantity_review">Check ingredient quantities. Enter a positive amount or explicitly keep an ingredient without a fixed quantity.</string>
+    <string name="recipe_scan_unquantified">Keep without a fixed quantity</string>
 </resources>

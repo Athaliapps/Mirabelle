@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.WineBar
 import androidx.compose.material3.AlertDialog
@@ -34,8 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,14 +45,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,12 +85,9 @@ import com.mirabelle.shared.dto.WinePhotoRecognitionCandidateDto
 import kotlin.math.roundToInt
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.action_add_this_wine
-import mirabelle.composeapp.generated.resources.action_ask_your_ai
 import mirabelle.composeapp.generated.resources.action_cancel
 import mirabelle.composeapp.generated.resources.action_choose_image
-import mirabelle.composeapp.generated.resources.action_copy_prompt
 import mirabelle.composeapp.generated.resources.action_remove_image
-import mirabelle.composeapp.generated.resources.action_review_json
 import mirabelle.composeapp.generated.resources.action_save_wine
 import mirabelle.composeapp.generated.resources.action_saving
 import mirabelle.composeapp.generated.resources.action_scan_bottle
@@ -126,10 +117,6 @@ import mirabelle.composeapp.generated.resources.title_edit_wine
 import mirabelle.composeapp.generated.resources.title_new_wine
 import mirabelle.composeapp.generated.resources.wine_delete_body
 import mirabelle.composeapp.generated.resources.wine_delete_title
-import mirabelle.composeapp.generated.resources.wine_manual_ai_json_label
-import mirabelle.composeapp.generated.resources.wine_manual_ai_prompt
-import mirabelle.composeapp.generated.resources.wine_manual_ai_prompt_copied
-import mirabelle.composeapp.generated.resources.wine_manual_ai_title
 import mirabelle.composeapp.generated.resources.wine_photo_candidate_confidence
 import mirabelle.composeapp.generated.resources.wine_photo_candidate_evidence
 import mirabelle.composeapp.generated.resources.wine_photo_candidate_unknown
@@ -140,7 +127,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WineFormScreen(wineId: String?, onDone: () -> Unit, onDeleted: () -> Unit = onDone) {
     val viewModelKey = rememberFormViewModelKey(prefix = "wine-form", entityId = wineId)
@@ -148,20 +134,6 @@ fun WineFormScreen(wineId: String?, onDone: () -> Unit, onDeleted: () -> Unit = 
         koinViewModel(key = viewModelKey, parameters = { parametersOf(wineId) })
     val state by viewModel.state.collectAsState()
     val languageCode = LanguageState.current.code
-    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
-    val manualAiPrompt =
-        stringResource(
-            Res.string.wine_manual_ai_prompt,
-            viewModel.manualAiRequestJson(languageCode),
-            ManualAiExpectedJsonShape,
-        )
-    var showManualAiDialog by remember { mutableStateOf(false) }
-    var manualAiJsonDraft by remember { mutableStateOf("") }
-
-    fun copyManualAiPrompt() {
-        clipboard.setText(AnnotatedString(manualAiPrompt))
-    }
-
     LaunchedEffect(wineId) { viewModel.reload() }
 
     state.enrichmentPreview?.let { suggestion ->
@@ -178,21 +150,6 @@ fun WineFormScreen(wineId: String?, onDone: () -> Unit, onDeleted: () -> Unit = 
             candidates = state.photoScanCandidates,
             onAdd = viewModel::addPhotoCandidate,
             onDismiss = viewModel::dismissPhotoCandidates,
-        )
-    }
-
-    if (showManualAiDialog) {
-        ManualAiDialog(
-            jsonDraft = manualAiJsonDraft,
-            onJsonChange = { manualAiJsonDraft = it },
-            onCopyPrompt = ::copyManualAiPrompt,
-            onDismiss = { showManualAiDialog = false },
-            onReviewJson = {
-                if (viewModel.importManualAiJson(manualAiJsonDraft)) {
-                    showManualAiDialog = false
-                    manualAiJsonDraft = ""
-                }
-            },
         )
     }
 
@@ -227,10 +184,6 @@ fun WineFormScreen(wineId: String?, onDone: () -> Unit, onDeleted: () -> Unit = 
             compact = compact,
             languageCode = languageCode,
             canScanBottle = wineId == null,
-            onAskYourAi = {
-                copyManualAiPrompt()
-                showManualAiDialog = true
-            },
         )
     }
 }
@@ -242,7 +195,6 @@ private fun WineFormContent(
     compact: Boolean,
     languageCode: String,
     canScanBottle: Boolean,
-    onAskYourAi: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -278,124 +230,12 @@ private fun WineFormContent(
             viewModel = viewModel,
             compact = compact,
             languageCode = languageCode,
-            onAskYourAi = onAskYourAi,
         )
         ProfileSection(state = state, viewModel = viewModel, compact = compact)
         TastingNotesSection(state = state, viewModel = viewModel, compact = compact)
 
         Spacer(Modifier.height(if (compact) 18.dp else 28.dp))
     }
-}
-
-@Composable
-private fun AskYourAiButton(onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
-        color = CardBackground.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, BorderRule),
-    ) {
-        TextButton(
-            onClick = onClick,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = InkPrimary)
-            Spacer(Modifier.width(7.dp))
-            Text(
-                stringResource(Res.string.action_ask_your_ai),
-                color = InkPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ManualAiDialog(
-    jsonDraft: String,
-    onJsonChange: (String) -> Unit,
-    onCopyPrompt: () -> Unit,
-    onDismiss: () -> Unit,
-    onReviewJson: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardBackground,
-        titleContentColor = InkPrimary,
-        textContentColor = InkSecondary,
-        title = {
-            Text(
-                stringResource(Res.string.wine_manual_ai_title),
-                fontWeight = FontWeight.Bold,
-                color = InkPrimary,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(Res.string.wine_manual_ai_prompt_copied),
-                    color = InkSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                )
-                OutlinedTextField(
-                    value = jsonDraft,
-                    onValueChange = onJsonChange,
-                    label = {
-                        Text(
-                            stringResource(Res.string.wine_manual_ai_json_label),
-                            color = InkSecondary,
-                        )
-                    },
-                    minLines = 7,
-                    maxLines = 12,
-                    shape = RoundedCornerShape(16.dp),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = InkPrimary,
-                            unfocusedTextColor = InkPrimary,
-                            cursorColor = Accent,
-                            focusedBorderColor = Accent,
-                            unfocusedBorderColor = BorderRule,
-                            focusedLabelColor = Accent,
-                            unfocusedLabelColor = InkSecondary,
-                            focusedContainerColor = CreamBackground,
-                            unfocusedContainerColor = CreamBackground,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onReviewJson,
-                enabled = jsonDraft.isNotBlank(),
-                colors =
-                    ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
-            ) {
-                Icon(Icons.Filled.ContentPaste, contentDescription = null, tint = Color.White)
-                Spacer(Modifier.width(7.dp))
-                Text(stringResource(Res.string.action_review_json), color = Color.White)
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = onCopyPrompt,
-                    colors = ButtonDefaults.textButtonColors(contentColor = InkPrimary),
-                ) {
-                    Text(stringResource(Res.string.action_copy_prompt), color = InkPrimary)
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.textButtonColors(contentColor = InkSecondary),
-                ) {
-                    Text(stringResource(Res.string.action_cancel), color = InkSecondary)
-                }
-            }
-        },
-    )
 }
 
 @Composable
@@ -814,23 +654,16 @@ private fun WineInformationSection(
     viewModel: WineFormViewModel,
     compact: Boolean,
     languageCode: String,
-    onAskYourAi: () -> Unit,
 ) {
     SectionBand(
         title = stringResource(Res.string.section_wine_information),
         compact = compact,
         containerColor = CreamBackground,
         action = {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AskYourAiButton(onClick = onAskYourAi)
-                AiFillButton(
-                    isLoading = state.isEnriching,
-                    onClick = { viewModel.enrich(languageCode) },
-                )
-            }
+            AiFillButton(
+                isLoading = state.isEnriching,
+                onClick = { viewModel.enrich(languageCode) },
+            )
         },
     ) {
         state.enrichmentError?.let { Text(it.asString(), color = WineRed, fontSize = 13.sp) }

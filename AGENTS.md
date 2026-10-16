@@ -275,7 +275,7 @@ The current app is past the old MVP phase plan. Do not use the deprecated phase 
 
 Current implemented areas:
 - Recipes: redesigned list/detail/form screens, web import, configurable measurement tokens, ingredient canonicalization/merge settings, shopping-list integration, image upload, step images, full-screen step image viewer.
-- Wines: redesigned cellar list, detail, and form screens; optional region/vintage; image upload; ratings; organoleptic profile; AI-assisted wine enrichment; manual AI prompt/JSON import flow.
+- Wines: redesigned cellar list, detail, and form screens; optional region/vintage; image upload; ratings; organoleptic profile; built-in AI-assisted wine enrichment.
 - Dinners: dinner list/detail/form, recipe courses, wine pairings, add dinner to shopping.
 - Shopping: recipe and wine selections, merged/per-recipe modes, extra items, checked state.
 - Settings: language, ingredients, recipe import measurement token management.
@@ -314,11 +314,10 @@ Behavior:
 - Rate-limit/provider errors are sanitized before returning to the app.
 - The shared app client uses a longer per-request timeout for `/api/wines/enrich` than normal app requests.
 
-Manual AI fallback:
-- The wine form has an **Ask your AI** button.
-- It uses the modern suspend clipboard API (`LocalClipboard`, `ClipEntry.withPlainText`, `setClipEntry`) to copy a structured prompt.
-- Users paste the prompt into any AI assistant, paste the returned JSON into Mirabelle, then review suggested changes before applying.
-- Manual JSON and provider suggestions use the same review/apply path.
+AI form actions:
+- The wine form uses the built-in **Fill with AI** action and suggestion review dialog.
+- The external **Ask your AI** button and manual prompt/JSON dialog are hidden on all platforms;
+  AI is included in Mirabelle.
 
 Important constraints:
 - AI suggestions never include `rating`, `image`, or `color`.

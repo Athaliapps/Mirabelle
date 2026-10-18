@@ -87,6 +87,7 @@ val appModule = module {
             getRecipeDetail = get(),
             createRecipe = get(),
             importRecipe = get(),
+            videoRepository = get(),
             updateRecipe = get(),
             deleteRecipe = get(),
             enrichWinePairingNotes = get(),

@@ -452,10 +452,51 @@ class WineAiEnrichmentService(
         return parsed.copy(notes = parsed.notes.trim())
     }
 
+    suspend fun extractVideoRecipe(
+        source: com.mirabelle.shared.dto.VideoSourceDto,
+        language: String,
+        requestId: String,
+    ): com.mirabelle.shared.dto.VideoExtractionDto {
+        val content =
+            chatCompletionContent(
+                ChatCompletionRequest(
+                    model = model,
+                    messages =
+                        listOf(
+                            textMessage(
+                                "system",
+                                com.mirabelle.server.video.VideoRecipeExtraction.instruction +
+                                    "\nOutput language: " +
+                                    language,
+                            ),
+                            textMessage(
+                                "user",
+                                json.encodeToString(
+                                    com.mirabelle.shared.dto.VideoSourceDto.serializer(),
+                                    source,
+                                ),
+                            ),
+                        ),
+                    responseFormat =
+                        com.mirabelle.server.video.VideoRecipeExtraction.responseFormat(),
+                    maxTokens = if (usesOpenAiEndpoint(endpoint)) null else 8000,
+                    maxCompletionTokens = if (usesOpenAiEndpoint(endpoint)) 8000 else null,
+                ),
+                "video source omitted",
+                operation = "recipe_video_extract",
+                requestId = requestId,
+            )
+        return com.mirabelle.server.video.VideoRecipeExtraction.validate(
+            json.decodeFromString<com.mirabelle.shared.dto.VideoExtractionDto>(content),
+            source,
+        )
+    }
+
     private suspend fun chatCompletionContent(
         chatRequest: ChatCompletionRequest,
         inputForLogs: Any,
         operation: String = "wine_enrichment",
+        requestId: String = java.util.UUID.randomUUID().toString(),
     ): String {
         remoteGateway?.let {
             val body =
@@ -464,6 +505,7 @@ class WineAiEnrichmentService(
                 operation,
                 body.getValue("messages") as JsonArray,
                 body.getValue("response_format").jsonObject,
+                requestId,
             )
         }
         val key =
@@ -479,7 +521,7 @@ class WineAiEnrichmentService(
             chatRequest.model,
             debugLogging,
         )
-        if (debugLogging) {
+        if (debugLogging && operation != "recipe_video_extract") {
             logger.info(
                 "event=ai_provider_request_debug input={}",
                 LogRedaction.redact(inputForLogs.toString()),
@@ -493,7 +535,7 @@ class WineAiEnrichmentService(
         }
 
         val chatRequestBody = json.encodeToString(ChatCompletionRequest.serializer(), chatRequest)
-        if (debugLogging) {
+        if (debugLogging && operation != "recipe_video_extract") {
             logger.info(
                 "event=ai_provider_request_body_debug body={}",
                 LogRedaction.redact(chatRequestBody.redactedDataUrlsForLogs()),
@@ -516,7 +558,7 @@ class WineAiEnrichmentService(
             response.status.value,
             responseText.length,
         )
-        if (debugLogging) {
+        if (debugLogging && operation != "recipe_video_extract") {
             logger.info(
                 "event=ai_provider_response_debug body={}",
                 LogRedaction.redact(responseText),

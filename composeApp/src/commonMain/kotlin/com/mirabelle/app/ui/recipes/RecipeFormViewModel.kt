@@ -85,7 +85,9 @@ class RecipeFormViewModel(
     private val enrichWinePairingNotes: EnrichRecipeWinePairingNotesUseCase,
     private val recognizeRecipePhoto: RecognizeRecipePhotoUseCase,
     private val testScope: CoroutineScope? = null,
+    videoRepository: com.mirabelle.shared.repository.VideoImportRepository? = null,
 ) : ViewModel() {
+    internal val videoImport = VideoImportController(videoRepository, testScope ?: viewModelScope)
     private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
     val state: StateFlow<RecipeFormState> = _state.asStateFlow()
 
@@ -117,6 +119,7 @@ class RecipeFormViewModel(
     fun leaveForm() {
         leftForm = true
         cancelPhotoScan()
+        videoImport.dismiss()
         importJob?.cancel()
         _state.update { it.copy(scanPhoto = null, isImporting = false) }
     }
@@ -332,6 +335,36 @@ class RecipeFormViewModel(
         }
     }
 
+    internal fun applyVideoDraft(draft: com.mirabelle.shared.dto.VideoRecipeDraftDto, url: String) {
+        edit {
+            it.copy(
+                name = draft.name,
+                time = draft.time?.toString().orEmpty(),
+                servings = draft.servings?.toString().orEmpty(),
+                sourceUrl = url,
+                ingredients =
+                    draft.ingredients
+                        .map { i ->
+                            EditableIngredient(
+                                qty = i.qty?.toString().orEmpty(),
+                                unit = i.unit,
+                                name = i.name,
+                            )
+                        }
+                        .ifEmpty { listOf(EditableIngredient()) },
+                steps =
+                    draft.steps
+                        .map { step -> EditableStep(step) }
+                        .ifEmpty { listOf(EditableStep()) },
+                image = null,
+                imageSourceUrl = null,
+                imageOriginalUrl = null,
+                validationErrors = emptyMap(),
+                error = null,
+            )
+        }
+    }
+
     fun updateImportUrl(value: String) = edit { it.copy(importUrl = value) }
 
     fun importFromUrl() {
@@ -345,6 +378,10 @@ class RecipeFormViewModel(
                 leftForm
         )
             return
+        if (com.mirabelle.shared.repository.VideoImportRepository.isVideoUrl(url)) {
+            videoImport.start(url)
+            return
+        }
         val requestRevision = ++revision
         hasUserEdits = true
         _state.update { it.copy(isImporting = true) }

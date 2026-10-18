@@ -37,6 +37,7 @@ import com.mirabelle.server.routes.recipeRoutes
 import com.mirabelle.server.routes.shoppingRoutes
 import com.mirabelle.server.routes.userSettingsRoutes
 import com.mirabelle.server.routes.wineRoutes
+import com.mirabelle.server.video.videoImportRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.application.ApplicationCallPipeline
@@ -83,7 +84,34 @@ fun Application.module() {
         configureExternalJwtAuthentication(externalJwtAuthenticator)
     }
 
+    val videoRemote =
+        authService.config.remoteAiGateway?.let {
+            com.mirabelle.server.ai.RemoteAiGatewayClient(
+                get(),
+                it,
+                requireNotNull(authService.config.externalJwt),
+            )
+        }
+    val videoToken =
+        com.mirabelle.server.config.ServerConfig.optional("MIRABELLE_VIDEO_WORKER_TOKEN")
+    val videoUrl = com.mirabelle.server.config.ServerConfig.optional("MIRABELLE_VIDEO_WORKER_URL")
+    val videoService =
+        com.mirabelle.server.video.VideoImportService(
+            if (videoUrl != null && videoToken != null)
+                com.mirabelle.server.video.WorkerVideoSourceProvider(get(), videoUrl, videoToken)
+            else null,
+            wineEnrichmentService,
+            videoRemote,
+            this,
+            com.mirabelle.server.config.ServerConfig.value(
+                    "MIRABELLE_VIDEO_IMPORT_ENABLED",
+                    "false",
+                )
+                .toBoolean(),
+        )
+
     fun Route.protectedApplicationRoutes() {
+        videoImportRoutes(videoService, authService)
         userSettingsRoutes(authService, userSettingsDao)
         archiveRoutes(archiveService)
         imageRoutes(imageDao, imageStorage)

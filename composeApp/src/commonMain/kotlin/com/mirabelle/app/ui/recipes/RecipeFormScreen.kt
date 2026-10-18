@@ -187,6 +187,7 @@ private fun RecipeFormContent(
         if (!isEditing) {
             RecipeScanControls(state, viewModel, languageCode)
             ImportFromUrlEditor(state = state, viewModel = viewModel, compact = compact)
+            VideoImportPanel(viewModel, state.importUrl, languageCode)
         }
 
         HeroPhotoEditor(

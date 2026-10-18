@@ -74,6 +74,7 @@ class RemoteAiGatewayClient(
         operation: String,
         messages: JsonArray,
         responseFormat: JsonObject,
+        requestId: String = UUID.randomUUID().toString(),
     ): String {
         val token = serviceToken()
         val response =
@@ -83,7 +84,7 @@ class RemoteAiGatewayClient(
                 setBody(
                     RemoteAiCompletionRequestDto(
                         tenant.tenantId,
-                        UUID.randomUUID().toString(),
+                        requestId,
                         operation,
                         messages,
                         responseFormat,
@@ -102,6 +103,28 @@ class RemoteAiGatewayClient(
             )
         }
         return response.body<RemoteAiCompletionResponseDto>().content
+    }
+
+    suspend fun videoRequest(input: com.mirabelle.shared.dto.VideoGatewayRequestDto): String {
+        val token = serviceToken()
+        val response =
+            http.post("${gateway.url}/v1/ai/v1/video/source") {
+                header(HttpHeaders.Authorization, "Bearer ${token.value}")
+                contentType(ContentType.Application.Json)
+                setBody(input.copy(tenantId = tenant.tenantId))
+            }
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            val code =
+                runCatching {
+                        json
+                            .decodeFromString<com.mirabelle.shared.dto.VideoImportErrorDto>(body)
+                            .code
+                    }
+                    .getOrDefault("gateway_unavailable")
+            throw com.mirabelle.server.video.VideoImportFailure(code)
+        }
+        return body
     }
 
     suspend fun imageSearchStatus(): com.mirabelle.shared.dto.ImageSearchStatusDto {

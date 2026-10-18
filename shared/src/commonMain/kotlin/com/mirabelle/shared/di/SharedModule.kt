@@ -128,6 +128,9 @@ val sharedModule = module {
     factory { ScaleIngredientsUseCase() }
     factory { ParseCookingTimersUseCase() }
     factory { CreateRecipeUseCase(get()) }
+    single<com.mirabelle.shared.repository.VideoImportRepository> {
+        com.mirabelle.shared.repository.KtorVideoImportRepository(get(), get<ApiBaseUrl>().value)
+    }
     factory { ImportRecipeUseCase(get()) }
     factory { RecognizeRecipePhotoUseCase(get()) }
     factory { UpdateRecipeUseCase(get()) }

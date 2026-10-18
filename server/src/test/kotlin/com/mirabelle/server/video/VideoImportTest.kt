@@ -83,6 +83,35 @@ class VideoImportTest {
     }
 
     @Test
+    fun preservesIngredientsGroundedByNameFieldCitations() {
+        val source =
+            VideoSourceDto(
+                "https://youtu.be/abcdefghijk",
+                "youtube",
+                description = "200 g flour. Mix flour.",
+            )
+        val result =
+            VideoExtractionDto(
+                listOf(
+                    VideoRecipeDraftDto(
+                        "Bread",
+                        ingredients = listOf(VideoIngredientDto("flour", 200.0, "g")),
+                        steps = listOf("Mix flour."),
+                        evidence =
+                            listOf(
+                                VideoEvidenceDto("ingredients.0.name", "flour"),
+                                VideoEvidenceDto("ingredients.0.qty", "200 g flour"),
+                                VideoEvidenceDto("steps.0", "Mix flour."),
+                            ),
+                    )
+                )
+            )
+        val recipe = VideoRecipeExtraction.validate(result, source).recipes.single()
+        assertEquals("flour", recipe.ingredients.single().name)
+        assertEquals(200.0, recipe.ingredients.single().qty)
+    }
+
+    @Test
     fun keepsFractionsAndTimestampedEvidence() {
         val source =
             VideoSourceDto(

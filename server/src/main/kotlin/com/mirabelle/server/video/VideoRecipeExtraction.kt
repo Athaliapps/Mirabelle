@@ -94,7 +94,10 @@ object VideoRecipeExtraction {
                             ) {
                                 "invalid_extraction"
                             }
-                            if (quote("ingredients.$index").isBlank()) {
+                            if (
+                                (quote("ingredients.$index") + quote("ingredients.$index.name"))
+                                    .isBlank()
+                            ) {
                                 warnings += "unsupported_ingredient_removed"
                                 null
                             } else {

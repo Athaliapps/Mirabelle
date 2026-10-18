@@ -17,6 +17,7 @@ kotlin {
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
+        withHostTest { isIncludeAndroidResources = true }
     }
     iosArm64()
     iosSimulatorArm64()
@@ -57,9 +58,14 @@ kotlin {
         }
         commonTest.dependencies { implementation(libs.kotlin.test) }
         androidMain.dependencies {
+            implementation(libs.androidx.core)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.kotlin.testJunit)
+            implementation(libs.robolectric)
         }
     }
 }

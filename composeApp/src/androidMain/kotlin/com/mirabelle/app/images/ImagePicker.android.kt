@@ -1,17 +1,21 @@
 package com.mirabelle.app.images
 
-import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -22,15 +26,11 @@ import mirabelle.composeapp.generated.resources.image_picker_error
 import mirabelle.composeapp.generated.resources.image_picker_too_large
 import org.jetbrains.compose.resources.stringResource
 
-// Match the default server upload limit without loading an unbounded document into memory.
-private const val MAX_IMAGE_BYTES = 12_582_912
-
-private class ImageTooLarge : Exception()
-
 @Composable
 actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): ImagePickerLauncher {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val picked by rememberUpdatedState(onImagePicked)
     val errorMessage by rememberUpdatedState(stringResource(Res.string.image_picker_error))
     val tooLargeMessage by rememberUpdatedState(stringResource(Res.string.image_picker_too_large))
@@ -84,32 +84,29 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
                 }
         }
     val cameraLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) {
-            bitmap: Bitmap? ->
-            if (bitmap != null)
-                scope.launch {
-                    try {
-                        val image =
-                            withContext(Dispatchers.Default) {
-                                val bytes =
-                                    ByteArrayOutputStream().use { output ->
-                                        check(
-                                            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)
-                                        )
-                                        output.toByteArray()
-                                    }
-                                PickedImage(
-                                    uploadKey = UUID.randomUUID().toString(),
-                                    fileName = "camera-image.jpg",
-                                    contentType = "image/jpeg",
-                                    bytes = bytes,
-                                )
-                            }
-                        picked(image)
-                    } catch (failure: Exception) {
-                        reportError(failure)
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+            val file = cameraPath?.let(::File)
+            cameraPath = null
+            if (file != null && success)
+                scope
+                    .launch {
+                        try {
+                            val image =
+                                withContext(Dispatchers.IO) {
+                                    PickedImage(
+                                        uploadKey = UUID.randomUUID().toString(),
+                                        fileName = "camera-image.jpg",
+                                        contentType = "image/jpeg",
+                                        bytes = readCameraImage(file),
+                                    )
+                                }
+                            picked(image)
+                        } catch (failure: Exception) {
+                            reportError(failure)
+                        }
                     }
-                }
+                    .invokeOnCompletion { file.delete() }
+            else file?.delete()
         }
 
     val currentReportError by rememberUpdatedState(reportError)
@@ -124,9 +121,29 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
             }
 
             override fun takePhoto() {
+                if (cameraPath != null) return
                 try {
-                    cameraLauncher.launch(null)
+                    val directory = File(context.cacheDir, "camera-images").apply { mkdirs() }
+                    // Interrupted captures can survive process death; keep them only briefly.
+                    directory
+                        .listFiles()
+                        ?.filter {
+                            it.name.startsWith("capture-") &&
+                                it.lastModified() < System.currentTimeMillis() - 86_400_000
+                        }
+                        ?.forEach { it.delete() }
+                    val file = File.createTempFile("capture-", ".jpg", directory)
+                    cameraPath = file.path
+                    val uri =
+                        FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.camera-images",
+                            file,
+                        )
+                    cameraLauncher.launch(uri)
                 } catch (failure: Exception) {
+                    cameraPath?.let { File(it).delete() }
+                    cameraPath = null
                     currentReportError(failure)
                 }
             }

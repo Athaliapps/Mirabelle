@@ -9,6 +9,12 @@ Social platforms may block downloads from a data-centre IP. Private, login-only,
 content are unsupported. Do not supply personal browser cookies. Pasting recipe text remains the
 fallback. Sampled frames can miss text or actions; quantities must be checked by the user.
 
+Instagram accepts both `/reel/SHORTCODE/` and `/USERNAME/reel/SHORTCODE/` share links and normalizes
+them to the same canonical URL. When Instagram omits duration metadata, the worker downloads under
+the existing byte/time limits and measures the local file with FFprobe. Unknown, invalid and
+over-20-minute durations still fail before paid processing. The metadata request retains its
+45-second deadline, so a slow or oversized download fails rather than bypassing that gate.
+
 ## Configuration and isolation
 
 - Control plane: `MIRABELLE_VIDEO_IMPORT_ENABLED=true`, `MIRABELLE_VIDEO_WORKER_URL`,

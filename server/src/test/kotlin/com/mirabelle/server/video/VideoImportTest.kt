@@ -15,6 +15,30 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class VideoImportTest {
     @Test
+    fun normalizesInstagramReelsWithCreatorPaths() {
+        for (path in
+            listOf(
+                "/hervecuisine/reel/DeWBLJgBEAH/",
+                "/chef.name/reels/DeWBLJgBEAH?igsh=tracking",
+                "/reel/DeWBLJgBEAH/",
+            )) {
+            assertEquals(
+                "https://www.instagram.com/reel/DeWBLJgBEAH/",
+                VideoUrls.normalize("https://www.instagram.com$path"),
+            )
+        }
+        for (path in
+            listOf(
+                "/hervecuisine/",
+                "/hervecuisine/reel/",
+                "/a/b/reel/DeWBLJgBEAH/",
+                "/hervecuisine/reel/DeWBLJgBEAH/extra",
+            )) {
+            assertFails { VideoUrls.normalize("https://www.instagram.com$path") }
+        }
+    }
+
+    @Test
     fun validatesAndNormalizesOnlySupportedVideoUrls() {
         assertEquals(
             "https://www.youtube.com/watch?v=abcdefghijk",

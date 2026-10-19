@@ -52,11 +52,11 @@ object VideoUrls {
                 path.matches(Regex("/t/[A-Za-z0-9]+/?"))
         )
             return "https://www.tiktok.com${path.trimEnd('/')}/"
-        if (
-            host in setOf("instagram.com", "www.instagram.com") &&
-                path.matches(Regex("/reels?/[A-Za-z0-9_-]+/?"))
-        )
-            return "https://www.instagram.com/reel/${path.split('/')[2]}/"
+        if (host in setOf("instagram.com", "www.instagram.com")) {
+            val reel =
+                Regex("/(?:[A-Za-z0-9_.]{1,30}/)?reels?/([A-Za-z0-9_-]+)/?").matchEntire(path)
+            if (reel != null) return "https://www.instagram.com/reel/${reel.groupValues[1]}/"
+        }
         throw IllegalArgumentException("unsupported_video_url")
     }
 

@@ -235,6 +235,36 @@ class VideoImportTest {
     }
 
     @Test
+    fun preservesFullIngredientCitationsUnderQuantityButRejectsBareAmounts() {
+        val source =
+            VideoSourceDto(
+                "https://www.instagram.com/reel/ABC123/",
+                "instagram",
+                description = "250 g de farine. Mix flour.",
+            )
+        for ((citation, expected) in listOf("250 g de farine" to 1, "250 g" to 0, "250" to 0)) {
+            val result =
+                VideoExtractionDto(
+                    listOf(
+                        VideoRecipeDraftDto(
+                            "Bread",
+                            ingredients = listOf(VideoIngredientDto("Flour", 250.0, "g")),
+                            steps = listOf("Mix flour."),
+                            evidence =
+                                listOf(
+                                    VideoEvidenceDto("ingredients.0.qty", citation),
+                                    VideoEvidenceDto("steps.0", "Mix flour."),
+                                ),
+                        )
+                    )
+                )
+            val recipe = VideoRecipeExtraction.validate(result, source).recipes.single()
+            assertEquals(expected, recipe.ingredients.size)
+            if (expected == 1) assertEquals(250.0, recipe.ingredients.single().qty)
+        }
+    }
+
+    @Test
     fun keepsFractionsAndTimestampedEvidence() {
         val source =
             VideoSourceDto(

@@ -14,6 +14,8 @@ object VideoRecipeExtraction {
         Every ingredient and step needs evidence: field ingredients.0, steps.0 etc. Numeric values need
         separate evidence fields time, servings, ingredients.0.qty. Each quote must be a short exact
         substring of the description or one source segment; copy its offsetMs or use null for description.
+        For each ingredient, cite the full ingredient phrase including its identity, not only a number or unit.
+        Keep ingredient alternatives together in one ingredient entry rather than adding both alternatives.
         Flag conflicts and missing facts in warnings; omit conflicting values. Visual observations cover sampled frames only, not the entire video. Preserve conflicts between spoken and visual amounts as warnings.
         Evidence quotes remain in the source language. Recipe prose follows the requested output language.
         """
@@ -94,9 +96,21 @@ object VideoRecipeExtraction {
                             ) {
                                 "invalid_extraction"
                             }
+                            // Providers sometimes cite the entire ingredient line only under
+                            // .qty. Preserve that evidence when it contains ingredient text,
+                            // while a bare quantity/unit still cannot establish an ingredient.
+                            val unitWords =
+                                Regex("\\p{L}+")
+                                    .findAll(ingredient.unit.lowercase())
+                                    .map { it.value }
+                                    .toSet()
+                            val quantityHasIngredientText =
+                                Regex("\\p{L}+")
+                                    .findAll(quote("ingredients.$index.qty").lowercase())
+                                    .any { it.value !in unitWords }
                             if (
                                 (quote("ingredients.$index") + quote("ingredients.$index.name"))
-                                    .isBlank()
+                                    .isBlank() && !quantityHasIngredientText
                             ) {
                                 warnings += "unsupported_ingredient_removed"
                                 null

@@ -59,6 +59,16 @@ and a larger model. Run the full repository production gate and Docker health ch
 The native shared tests exercise callback validation, single use, failed persistence and concurrent
 refresh; they are not physical browser, camera, Keychain-failure-injection or lifecycle evidence.
 
+### Qualified compiler combination
+
+The iOS implementation moves Kotlin from 2.3.21 to 2.4.21 in the version catalog. The older baseline
+built empirically but lay outside Kotlin's published ranges for this Mac's Xcode 26.4, Gradle 9.5 and
+AGP 9.2.1. Kotlin 2.4.21 lists Xcode 26.4, Gradle through 9.7 and AGP through 9.3.1. See the
+[Kotlin compatibility matrix](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html).
+The Compose/library versions remain unchanged. Qualification includes all client targets, JVM/native
+regressions, Docker packaging and a new simulator/device archive; the acceptance record lists results.
+The prior successful Kotlin 2.3.21 archive is retained separately rather than relabeled as the new build.
+
 ## Archive and owner TestFlight
 
 After signing and actual interface approval:

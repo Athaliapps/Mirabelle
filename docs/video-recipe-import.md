@@ -21,7 +21,9 @@ have an unknown duration; any fallback media download is bounded by the existing
 and measured with local FFprobe before transcription/frame analysis. Invalid and over-20-minute
 media still fail. Caption assessment has a 12-second provider deadline, following the metadata
 retrieval's 45-second deadline. Availability is rechecked on each import attempt so temporary
-startup/network failures do not permanently disable the form.
+startup/network failures do not permanently disable the form. The edge allows 210 seconds for the exact
+POST `/v1/ai/v1/completions` and `/v1/ai/v1/video/source` gateway paths, matching
+the provider budget plus overhead; ordinary requests retain their 20-second limit.
 
 ## Configuration and isolation
 

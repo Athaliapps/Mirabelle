@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -234,51 +235,71 @@ private fun HeroPhotoEditor(
             compact -> 150.dp
             else -> 172.dp
         }
-    Surface(
-        modifier = Modifier.fillMaxWidth().height(height),
-        shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
-        color = CreamBackground,
-        border = BorderStroke(1.dp, BorderRule),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            EditableHeroImage(image = image, modifier = Modifier.fillMaxSize(), onRemove = onRemove)
-            if (image != null) {
-                ImageRemoveOverlayButton(
-                    onClick = onRemove,
-                    modifier =
-                        Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
-                )
-            }
-            Row(
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .padding(if (compact) 12.dp else 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ImageActionChip(
-                    label = stringResource(Res.string.action_choose_image),
-                    icon = Icons.Outlined.Image,
-                    onClick = picker::pickFromLibrary,
-                )
-                ImageActionChip(
-                    label = stringResource(Res.string.action_take_photo),
-                    icon = Icons.Filled.PhotoCamera,
-                    onClick = picker::takePhoto,
-                    accent = true,
-                )
-                ImageActionChip(
-                    label = stringResource(Res.string.action_use_image_url),
-                    icon = Icons.Filled.ContentPaste,
-                    onClick = { showUrlDialog = true },
+    val actions: @Composable () -> Unit = {
+        ImageActionChip(
+            label = stringResource(Res.string.action_choose_image),
+            icon = Icons.Outlined.Image,
+            onClick = picker::pickFromLibrary,
+        )
+        ImageActionChip(
+            label = stringResource(Res.string.action_take_photo),
+            icon = Icons.Filled.PhotoCamera,
+            onClick = picker::takePhoto,
+            accent = true,
+        )
+        ImageActionChip(
+            label = stringResource(Res.string.action_use_image_url),
+            icon = Icons.Filled.ContentPaste,
+            onClick = { showUrlDialog = true },
+        )
+        if (image != null) {
+            ImageActionChip(
+                label = stringResource(Res.string.action_remove_image),
+                icon = Icons.Filled.Close,
+                onClick = onRemove,
+            )
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(height),
+            shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
+            color = CreamBackground,
+            border = BorderStroke(1.dp, BorderRule),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                EditableHeroImage(
+                    image = image,
+                    modifier = Modifier.fillMaxSize(),
+                    onRemove = onRemove,
                 )
                 if (image != null) {
-                    ImageActionChip(
-                        label = stringResource(Res.string.action_remove_image),
-                        icon = Icons.Filled.Close,
+                    ImageRemoveOverlayButton(
                         onClick = onRemove,
+                        modifier =
+                            Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
                     )
                 }
+                if (!compact) {
+                    Row(
+                        modifier =
+                            Modifier.align(Alignment.BottomStart)
+                                .padding(if (compact) 12.dp else 16.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        actions()
+                    }
+                }
+            }
+        }
+        if (compact) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                actions()
             }
         }
     }
@@ -665,7 +686,11 @@ private fun StepEditorCard(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ImageActionChip(
                     label = stringResource(Res.string.action_choose_image),
                     icon = Icons.Outlined.Image,

@@ -244,15 +244,22 @@ final class NativeServices: NSObject, IosNativeServices,
         exportCompletion = nil
         completion?(error)
     }
-    private func showError(_ message: String) {
-        // Dismissal animations may still be completing. Present after the picker returns.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+    private func showError(_ message: String, attempt: Int = 0) {
+        // Permission alerts temporarily deactivate the scene; wait for its presentation anchor.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            guard let root = self.presenter, root.viewIfLoaded?.window != nil,
+                  !root.isBeingPresented, !root.isBeingDismissed else {
+                if attempt < 20 { self.showError(message, attempt: attempt + 1) }
+                return
+            }
             let alert = UIAlertController(title: NSLocalizedString("Photo unavailable", comment: "Photo error"),
                                           message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Dismiss"), style: .default))
-            self?.presenter?.present(alert, animated: true)
+            root.present(alert, animated: true)
         }
     }
+
 }
 
 private extension Data {

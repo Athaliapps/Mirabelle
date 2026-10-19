@@ -41,7 +41,7 @@ backend to the configured provider; describe the real processing in the privacy 
 | Feedback email | Owner input required; do not invent an address |
 | Review contact name/email/phone | Owner input required |
 | Dedicated reviewer login | Provision and verify; keep out of Git/chat logs |
-| Privacy-policy/support URLs | Verify the live links and content before submission |
+| Privacy-policy/support URLs | Browser verification: `https://mirabelle.cafe/privacy` displays an unpublished-page notice. A usable published policy is still required before external release |
 | Internal owner group | Not created |
 | External Friends Beta group | Not created |
 | Named invitation list | Not supplied; no invitation authorization |
@@ -50,3 +50,6 @@ backend to the configured provider; describe the real processing in the privacy 
 
 Do not invite testers until the build is approved, account onboarding is working and the user
 explicitly authorizes the concrete recipients. Do not grant friends App Store Connect developer roles.
+
+The production privacy-page footer lists `contact@mirabelle.cafe` as its public contact. Confirm that
+this mailbox is monitored and appropriate for beta feedback before entering it in App Store Connect. No message was sent.

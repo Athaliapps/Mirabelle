@@ -106,32 +106,15 @@ to fix an Android release. See [Android execution status](android-release-plan.m
 
 ## iOS Release
 
-Current iOS shell settings live in `iosApp/Configuration/Config.xcconfig`:
+The iPhone beta uses shared hosted authentication and native browser callbacks. Follow the
+[iOS build/TestFlight runbook](ios-release-plan.md), [acceptance record](ios-delivery-acceptance.md),
+[metadata preparation](ios-testflight-metadata.md) and [tester guide](ios-tester-guide.md).
 
-- product name: `Mirabelle`;
-- bundle ID placeholder: `com.mirabelle.app`;
-- version: `MARKETING_VERSION`;
-- build number: `CURRENT_PROJECT_VERSION`;
-- signing team: `TEAM_ID`.
-
-Before archiving:
-
-1. Set a real App Store compatible bundle ID.
-2. Set `TEAM_ID` or configure signing in Xcode.
-3. Confirm `CFBundleDisplayName` is `Mirabelle`.
-4. Confirm privacy strings match behavior:
-   - camera: bottle/recipe/drink/cocktail photos,
-   - photo library: attaching existing photos.
-5. Keep `NSAllowsLocalNetworking` only for development/local server support.
-6. Confirm no custom URL scheme is required by the current native OIDC flow.
-
-Archive command:
-
-```shell
-xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release archive
-```
-
-Use Xcode Organizer for signing, export, and distribution until a CI export options plist is added.
+Debug targets staging; Release targets production. Verify bundle ID ownership/team signing, exact
+Cloud OAuth registration, packaged HTTPS origins, device-only Keychain and private image behavior.
+Run repository/native checks, physical-device acceptance and a signed Release archive. Capture the
+actual interface and receive explicit visual approval before merging or pushing. An unsigned archive,
+Android acceptance or a simulator screenshot does not establish TestFlight readiness.
 
 ## Docker, Web, And Server
 

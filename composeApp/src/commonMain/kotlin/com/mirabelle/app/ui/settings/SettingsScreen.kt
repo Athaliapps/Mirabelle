@@ -500,7 +500,11 @@ private fun SettingsNavigationRow(title: String, hint: String, onClick: () -> Un
 @Composable
 private fun SettingsFooter() {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(stringResource(Res.string.app_version), fontSize = 12.sp, color = InkTertiary)
+        Text(
+            platformBuildDescription() ?: stringResource(Res.string.app_version),
+            fontSize = 12.sp,
+            color = InkTertiary,
+        )
         Text(stringResource(Res.string.app_tagline), fontSize = 12.sp, color = InkTertiary)
     }
 }

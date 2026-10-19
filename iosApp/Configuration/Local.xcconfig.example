@@ -1,0 +1,11 @@
+// Copy to Local.xcconfig and set the Apple team after signing in through Xcode.
+// Confirm App ID availability in your account before using these proposed bundle IDs.
+TEAM_ID = YOUR_VERIFIED_TEAM_ID
+// Increment for every uploaded build. Do not reuse a processed build number.
+CURRENT_PROJECT_VERSION = 1
+// For explicit local-only development, override ALL of these together in Debug:
+// MIRABELLE_ENVIRONMENT[config=Debug] = development
+// MIRABELLE_DISPLAY_NAME[config=Debug] = Mirabelle Dev
+// PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = com.mirabelle.app.ios.development
+// MIRABELLE_API_ORIGIN[config=Debug] = http:$(SLASH)/YOUR_LAN_HOST:8081
+// MIRABELLE_LOCAL_NETWORKING[config=Debug] = 1

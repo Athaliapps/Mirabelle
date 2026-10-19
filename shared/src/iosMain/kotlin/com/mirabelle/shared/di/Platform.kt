@@ -3,11 +3,22 @@ package com.mirabelle.shared.di
 import io.ktor.client.engine.HttpClientEngineConfig
 import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.engine.darwin.Darwin
+import io.ktor.client.engine.darwin.DarwinClientEngineConfig
 
-actual fun providePlatformHttpClient(): HttpClientEngineFactory<HttpClientEngineConfig> {
-    return Darwin
+object IosConnection {
+    var apiBaseUrl: String? = null
 }
 
-actual fun provideBaseUrl(): String = "http://localhost:8081"
+actual fun providePlatformHttpClient(): HttpClientEngineFactory<HttpClientEngineConfig> = Darwin
 
-actual fun configurePlatformNetworking(config: io.ktor.client.HttpClientConfig<*>) = Unit
+actual fun provideBaseUrl(): String =
+    IosConnection.apiBaseUrl ?: error("iOS configuration must precede DI")
+
+actual fun configurePlatformNetworking(config: io.ktor.client.HttpClientConfig<*>) {
+    config.engine {
+        (this as DarwinClientEngineConfig).configureSession {
+            URLCache = null
+            HTTPShouldSetCookies = false
+        }
+    }
+}

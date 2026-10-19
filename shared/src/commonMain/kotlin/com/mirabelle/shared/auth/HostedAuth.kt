@@ -279,7 +279,7 @@ class HostedSession(
     }
 }
 
-/** Installed by the Android shell before DI; other platforms retain their existing auth mode. */
+/** Installed by native shells before DI. */
 object HostedAuthRuntime {
     var session: HostedSession? = null
         private set
@@ -287,6 +287,9 @@ object HostedAuthRuntime {
     fun initialize(session: HostedSession?) {
         this.session = session
     }
+
+    val browserResults =
+        kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
 
     val callbacks =
         kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)

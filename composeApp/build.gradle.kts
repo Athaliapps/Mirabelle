@@ -19,8 +19,13 @@ kotlin {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
         withHostTest { isIncludeAndroidResources = true }
     }
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+            binaryOption("bundleId", "com.mirabelle.composeapp")
+        }
+    }
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser() { commonWebpackConfig { outputFileName = "Mirabelle-composeApp.mjs" } }
@@ -57,6 +62,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies { implementation(libs.kotlin.test) }
+        iosMain.dependencies { implementation(libs.ktor.client.darwin) }
         androidMain.dependencies {
             implementation(libs.androidx.core)
             implementation(libs.ktor.client.okhttp)

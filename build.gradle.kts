@@ -13,13 +13,18 @@ plugins {
 
 spotless {
     kotlin {
-        target("**/*.kt", "**/*.kts")
-        targetExclude(
-            "**/build/**",
-            "**/.gradle/**",
-            "**/.gradle-ci/**",
-            "**/.kotlin/**",
-            "kotlin-js-store/**",
+        // Keep Xcode archive framework symlinks outside the formatter's file tree.
+        target(
+            fileTree(rootDir) {
+                include("*.gradle.kts", "*/build.gradle.kts", "*/src/**/*.kt", "*/src/**/*.kts")
+                exclude(
+                    "**/build/**",
+                    "**/.gradle/**",
+                    "**/.gradle-ci/**",
+                    "**/.kotlin/**",
+                    "kotlin-js-store/**",
+                )
+            }
         )
         ktfmt().kotlinlangStyle()
     }

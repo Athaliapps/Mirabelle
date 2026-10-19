@@ -81,6 +81,26 @@ class AuthSessionViewModel(
                 }
             }
             viewModelScope.launch {
+                HostedAuthRuntime.browserResults.receiveAsFlow().collect { result ->
+                    try {
+                        hosted.cancelLogin()
+                        _state.update {
+                            it.copy(
+                                isBusy = false,
+                                pendingOidcState = null,
+                                authorizationUrlToOpen = null,
+                                error =
+                                    if (result == "cancelled") null
+                                    else "Could not open secure sign-in. Please try again.",
+                            )
+                        }
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        _state.update { it.copy(isBusy = false, error = failure.hostedMessage()) }
+                    }
+                }
+            }
+            viewModelScope.launch {
                 HostedAuthRuntime.callbacks.receiveAsFlow().collect { callback ->
                     _state.update { it.copy(isBusy = true, error = null) }
                     try {
@@ -261,44 +281,60 @@ class AuthSessionViewModel(
 
     fun logout() {
         viewModelScope.launch {
-            val hosted = HostedAuthRuntime.session
-            val revoked =
-                if (hosted != null) hosted.logout()
-                else {
-                    runCatching { logoutUseCase() }
-                    true
+            try {
+                val hosted = HostedAuthRuntime.session
+                val revoked =
+                    if (hosted != null) hosted.logout()
+                    else {
+                        runCatching { logoutUseCase() }
+                        true
+                    }
+                ClientAuthStore.clear()
+                AuthCredentialStore.saveAuthorizationHeader(null)
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        isBusy = false,
+                        isAuthenticated = false,
+                        accountManagementUrl = hosted?.config?.accountUrl,
+                        accountKey = null,
+                        password = "",
+                        pendingOidcState = null,
+                        authorizationUrlToOpen = null,
+                        error =
+                            if (revoked) null
+                            else
+                                "Signed out on this device. Remote revocation could not be confirmed; manage sessions from your account.",
+                    )
                 }
-            ClientAuthStore.clear()
-            AuthCredentialStore.saveAuthorizationHeader(null)
-            _state.update {
-                it.copy(
-                    isLoading = false,
-                    isBusy = false,
-                    isAuthenticated = false,
-                    accountManagementUrl = hosted?.config?.accountUrl,
-                    accountKey = null,
-                    password = "",
-                    pendingOidcState = null,
-                    authorizationUrlToOpen = null,
-                    error =
-                        if (revoked) null
-                        else
-                            "Signed out on this device. Remote revocation could not be confirmed; manage sessions from your account.",
-                )
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        error =
+                            "Could not clear this device's credentials. Please try signing out again.",
+                    )
+                }
             }
         }
     }
 
     fun cancelHostedLogin() {
         viewModelScope.launch {
-            HostedAuthRuntime.session?.cancelLogin()
-            _state.update {
-                it.copy(
-                    authorizationUrlToOpen = null,
-                    pendingOidcState = null,
-                    isBusy = false,
-                    error = null,
-                )
+            try {
+                HostedAuthRuntime.session?.cancelLogin()
+                _state.update {
+                    it.copy(
+                        authorizationUrlToOpen = null,
+                        pendingOidcState = null,
+                        isBusy = false,
+                        error = null,
+                    )
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                _state.update { it.copy(isBusy = false, error = failure.hostedMessage()) }
             }
         }
     }

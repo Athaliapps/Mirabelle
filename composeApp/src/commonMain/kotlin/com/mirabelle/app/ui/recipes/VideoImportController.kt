@@ -5,6 +5,8 @@ import com.mirabelle.shared.repository.VideoImportRepository
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class VideoImportUiState(
     val enabled: Boolean? = null,
@@ -23,18 +25,35 @@ internal class VideoImportController(
     val state = MutableStateFlow(VideoImportUiState())
     var language = "en"
     private var lastRequest: VideoImportRequestDto? = null
+    private val capabilitiesMutex = Mutex()
 
     init {
         scope.launch {
-            state.update {
-                it.copy(
-                    enabled =
-                        runCatching { repository?.capabilities()?.enabled == true }
-                            .getOrDefault(false)
-                )
+            try {
+                refreshCapabilities()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // An unavailable server is not evidence that this feature is disabled.
             }
         }
     }
+
+    private suspend fun refreshCapabilities(): VideoImportCapabilitiesDto =
+        capabilitiesMutex.withLock {
+            val result =
+                try {
+                    repository?.capabilities()
+                        ?: VideoImportCapabilitiesDto(reason = "not_configured")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    state.update { it.copy(enabled = null) }
+                    throw e
+                }
+            state.update { it.copy(enabled = result.enabled) }
+            result
+        }
 
     fun text(value: String) {
         state.update { it.copy(pastedText = value.take(100_000)) }
@@ -46,10 +65,6 @@ internal class VideoImportController(
 
     fun start(url: String) {
         if (state.value.busy) return
-        if (state.value.enabled != true) {
-            state.update { it.copy(error = "not_configured") }
-            return
-        }
         val text = state.value.pastedText.takeIf { it.isNotBlank() }
         if (
             state.value.job?.stage == "ready" &&
@@ -70,6 +85,13 @@ internal class VideoImportController(
         scope.launch {
             try {
                 withTimeout(620_000) {
+                    val capabilities = refreshCapabilities()
+                    if (!capabilities.enabled) {
+                        state.update {
+                            it.copy(busy = false, error = capabilities.reason ?: "not_configured")
+                        }
+                        return@withTimeout
+                    }
                     val activeRepository = requireNotNull(repository)
                     var job = activeRepository.create(request)
                     while (true) {

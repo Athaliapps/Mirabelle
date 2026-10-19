@@ -34,6 +34,7 @@ data class VideoSourceDto(
     val durationSeconds: Double? = null,
     val language: String? = null,
     val segments: List<VideoTranscriptSegmentDto> = emptyList(),
+    val descriptionRecipeComplete: Boolean = false,
 )
 
 @Serializable

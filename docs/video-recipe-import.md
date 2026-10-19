@@ -10,10 +10,18 @@ content are unsupported. Do not supply personal browser cookies. Pasting recipe 
 fallback. Sampled frames can miss text or actions; quantities must be checked by the user.
 
 Instagram accepts both `/reel/SHORTCODE/` and `/USERNAME/reel/SHORTCODE/` share links and normalizes
-them to the same canonical URL. When Instagram omits duration metadata, the worker downloads under
-the existing byte/time limits and measures the local file with FFprobe. Unknown, invalid and
-over-20-minute durations still fail before paid processing. The metadata request retains its
-45-second deadline, so a slow or oversized download fails rather than bypassing that gate.
+them to the same canonical URL. Instagram and TikTok descriptions are assessed first with a bounded
+structured AI check. A description containing ingredients and usable preparation instructions goes
+straight to recipe extraction, with no media download, transcription or frame analysis. Partial,
+ingredient-only and promotional captions fall back to video processing. The model may not fill in
+missing preparation steps from cooking knowledge. A description-only draft is identified in review.
+
+Metadata retrieval never downloads media just to determine duration. Instagram/TikTok metadata may
+have an unknown duration; any fallback media download is bounded by the existing byte/time limits
+and measured with local FFprobe before transcription/frame analysis. Invalid and over-20-minute
+media still fail. Caption assessment has a 12-second provider deadline, following the metadata
+retrieval's 45-second deadline. Availability is rechecked on each import attempt so temporary
+startup/network failures do not permanently disable the form.
 
 ## Configuration and isolation
 
@@ -51,8 +59,9 @@ Metadata, worker submission, polling, AI completion and settlement are tied to t
 The Cloud migration is additive **V6**, preserving V5 tenant management. Runtime SQLite adds only
 `video_import_jobs`; jobs are excluded from portable archives. Source/job content expires after
 24 hours. Success consumes one managed AI action; failure refunds the action while retaining
-provider-attempt counters. Source audio/frame costs are additional OpenAI spend, with unknown
-cost estimates retained as unknown rather than zero. The optional daily monetary cap fails closed
+provider-attempt counters. Caption-assessment and source audio/frame costs are additional OpenAI spend, with unknown
+cost estimates retained as unknown rather than zero. Metadata cost estimates must include caption
+assessment for Instagram/TikTok. The optional daily monetary cap fails closed
 without configured conservative estimates. Staging uses a 10-import daily cap and one tenant cohort.
 
 Create and restore-verify a control-plane backup before V6. Upgrade tenant images through the audited

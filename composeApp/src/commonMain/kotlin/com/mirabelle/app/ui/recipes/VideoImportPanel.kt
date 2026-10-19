@@ -50,10 +50,7 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
                 label = label("Paste recipe text as a fallback", "Coller le texte de la recette"),
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(
-                onClick = { controller.start(url) },
-                enabled = !state.busy && state.enabled == true,
-            ) {
+            TextButton(onClick = { controller.start(url) }, enabled = !state.busy) {
                 Text(
                     label("Try again / extract pasted text", "Réessayer / extraire le texte collé")
                 )
@@ -125,6 +122,9 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
 
 private fun videoWarning(code: String, fr: Boolean): String =
     when {
+        code == "description_only" ->
+            if (fr) "Recette extraite de la description. La vidéo n’a pas été analysée."
+            else "Recipe extracted from the description. The video was not analyzed."
         code == "sampled_frames_only" ->
             if (fr) "Seules des images sélectionnées ont été analysées : vérifiez les quantités."
             else "Only selected frames were analyzed: check the quantities."

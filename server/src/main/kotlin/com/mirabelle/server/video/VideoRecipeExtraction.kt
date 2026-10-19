@@ -130,7 +130,9 @@ object VideoRecipeExtraction {
             recipes = recipes,
             warnings =
                 (result.warnings +
-                        if (source.segments.any { it.kind == "visual" }) "sampled_frames_only"
+                        if (source.descriptionRecipeComplete && source.segments.isEmpty())
+                            "description_only"
+                        else if (source.segments.any { it.kind == "visual" }) "sampled_frames_only"
                         else "text_and_speech_only")
                     .distinct(),
         )

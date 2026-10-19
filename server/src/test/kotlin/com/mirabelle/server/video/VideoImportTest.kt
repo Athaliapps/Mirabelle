@@ -15,6 +15,105 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class VideoImportTest {
     @Test
+    fun completeSocialDescriptionsSkipVideoAndPartialDescriptionsUseIt() = runBlocking {
+        for (platform in listOf("instagram", "tiktok")) for (complete in listOf(true, false)) {
+            val file = Files.createTempFile("description-first", ".db").toFile()
+            Database.connect("jdbc:sqlite:${file.absolutePath}", driver = "org.sqlite.JDBC")
+            transaction { SchemaUtils.create(VideoImportJobs) }
+            var transcripts = 0
+            val sourceUrl =
+                if (platform == "instagram") "https://www.instagram.com/reel/ABC123/"
+                else "https://www.tiktok.com/@chef/video/123456789"
+            val description = "200 g flour. Mix flour. Cook in a pan."
+            val provider =
+                object : VideoSourceProvider {
+                    override suspend fun metadata(url: String, requestId: String) =
+                        VideoSourceDto(
+                            url,
+                            platform,
+                            description = description,
+                            descriptionRecipeComplete = complete,
+                        )
+
+                    override suspend fun transcript(
+                        url: String,
+                        requestId: String,
+                        jobId: String?,
+                    ): VideoTranscriptResultDto {
+                        transcripts++
+                        return VideoTranscriptResultDto(
+                            segments =
+                                listOf(VideoTranscriptSegmentDto("Mix flour. Cook in a pan."))
+                        )
+                    }
+                }
+            val result =
+                VideoExtractionDto(
+                    listOf(
+                        VideoRecipeDraftDto(
+                            "Flatbread",
+                            ingredients = listOf(VideoIngredientDto("flour", 200.0, "g")),
+                            steps = listOf("Mix flour.", "Cook in a pan."),
+                            evidence =
+                                listOf(
+                                    VideoEvidenceDto("ingredients.0", "200 g flour."),
+                                    VideoEvidenceDto("ingredients.0.qty", "200 g flour."),
+                                    VideoEvidenceDto("steps.0", "Mix flour."),
+                                    VideoEvidenceDto("steps.1", "Cook in a pan."),
+                                ),
+                        )
+                    )
+                )
+            HttpClient(
+                    MockEngine {
+                        respond(
+                            buildJsonObject {
+                                    putJsonArray("choices") {
+                                        add(
+                                            buildJsonObject {
+                                                putJsonObject("message") {
+                                                    put("content", Json.encodeToString(result))
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                .toString(),
+                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    }
+                )
+                .use { http ->
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    try {
+                        val service =
+                            VideoImportService(
+                                provider,
+                                WineAiEnrichmentService(http, apiKey = "test", model = "test"),
+                                null,
+                                scope,
+                                true,
+                            )
+                        val id = "description-$platform-$complete"
+                        service.create("alice", VideoImportRequestDto(id, sourceUrl))
+                        withTimeout(5000) {
+                            while (
+                                service.get("alice", id)?.stage !in setOf("ready", "failed")
+                            ) delay(20)
+                        }
+                        val job = service.get("alice", id)!!
+                        assertEquals("ready", job.stage, job.error)
+                        assertEquals(if (complete) 0 else 1, transcripts)
+                        assertEquals(complete, "description_only" in job.result!!.warnings)
+                    } finally {
+                        scope.cancel()
+                        file.delete()
+                    }
+                }
+        }
+    }
+
+    @Test
     fun normalizesInstagramReelsWithCreatorPaths() {
         for (path in
             listOf(

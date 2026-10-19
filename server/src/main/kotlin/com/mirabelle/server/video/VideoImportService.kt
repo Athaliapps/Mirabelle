@@ -203,9 +203,11 @@ class VideoImportService(
                         throw VideoImportFailure("source_too_large")
                     if (
                         stored.request.pastedText == null &&
-                            (source.durationSeconds == null ||
+                            (if (source.durationSeconds == null)
+                                source.platform !in setOf("instagram", "tiktok")
+                            else
                                 !source.durationSeconds!!.isFinite() ||
-                                source.durationSeconds!! <= 0)
+                                    source.durationSeconds!! <= 0)
                     )
                         throw VideoImportFailure("duration_unavailable")
                     if ((source.durationSeconds ?: 0.0) > maxDurationSeconds)
@@ -215,13 +217,19 @@ class VideoImportService(
                             source = source,
                             job =
                                 stored.job.copy(
-                                    stage = "transcribing",
+                                    stage =
+                                        if (descriptionSufficient(source)) "extracting"
+                                        else "transcribing",
                                     source = source.copy(description = "", segments = emptyList()),
                                 ),
                         )
                     write(stored)
                 }
-                if (stored.job.stage != "extracting" && stored.request.pastedText == null) {
+                if (
+                    stored.job.stage != "extracting" &&
+                        stored.request.pastedText == null &&
+                        !descriptionSufficient(stored.source!!)
+                ) {
                     if (stored.submitted && stored.providerJob == null && remote == null)
                         throw VideoImportFailure("provider_outcome_unknown")
                     stored = stored.copy(submitted = true)
@@ -292,6 +300,11 @@ class VideoImportService(
             fail(stored, (e as? VideoImportFailure)?.code ?: "extraction_failed")
         }
     }
+
+    private fun descriptionSufficient(source: VideoSourceDto): Boolean =
+        source.platform in setOf("instagram", "tiktok") &&
+            source.descriptionRecipeComplete &&
+            source.description.isNotBlank()
 
     private suspend fun fail(stored: StoredVideoImport, code: String) {
         runCatching {

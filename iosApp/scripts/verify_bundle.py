@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 
 parser = argparse.ArgumentParser()
 parser.add_argument('bundle', type=Path)
@@ -35,6 +36,11 @@ if environment != 'development':
 assert len(list(args.bundle.rglob('*.ttf'))) >= 5, 'Missing packaged fonts'
 assert len(list(args.bundle.rglob('*.cvr'))) >= 3, 'Missing localized Compose strings'
 assert (args.bundle / 'Assets.car').exists(), 'Missing compiled icon assets'
+assets = json.loads(subprocess.check_output(['/usr/bin/assetutil', '--info', str(args.bundle / 'Assets.car')]))
+large_icons = [asset for asset in assets if asset.get('Name') == 'AppIcon'
+               and asset.get('PixelWidth') == 1024 and asset.get('PixelHeight') == 1024]
+assert large_icons, 'Missing compiled 1024-square App Store icon'
+assert all(asset.get('Opaque') is True for asset in large_icons), 'Compiled App Store icon must be opaque (Apple error 90717)'
 assert not (args.bundle / 'Frameworks' / 'ComposeApp.framework').exists(), 'Static Kotlin framework must not be embedded as a dynamic framework'
 privacy = plistlib.loads((args.bundle / 'PrivacyInfo.xcprivacy').read_bytes())
 assert privacy['NSPrivacyTracking'] is False

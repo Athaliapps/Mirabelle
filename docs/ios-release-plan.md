@@ -1,5 +1,9 @@
 # iPhone beta and TestFlight delivery
 
+On 22 October 2026, the owner reported that the first version is published to TestFlight and works,
+and authorized committing and merging both TestFlight worktrees into local `main`. The dated steps
+below retain the earlier build and validation history. See the acceptance record for open checks.
+
 The iOS host reuses the Compose application and shared `HostedSession`. This is an iPhone-first
 beta (iOS 18.2 minimum, light appearance). Native iPad support is disabled pending its own acceptance.
 Implementation and automated checks do not establish physical-device or hosted-login acceptance.
@@ -53,9 +57,16 @@ No CocoaPods integration is needed. The checked-in shared scheme supports clean-
 Koin, platform networking and hosted authentication initialize once before any Compose controller.
 Scene/controller recreation does not restart DI. Startup storage/configuration failures show retry UI.
 
-For the first physical-device build, select the owner's team in Xcode, connect/unlock/trust the iPhone,
+The owner has no iPhone. Owning or registering an iPhone is not required for App Store Connect/TestFlight
+distribution. First complete signed packaging, hosted simulator acceptance and review-ready metadata;
+then use a narrowly scoped external TestFlight pilot for the first physical-device checks. Obtain beta
+review and explicit authorization for the named pilot recipient before inviting them. Keep camera,
+cellular, lifecycle, accessibility and update acceptance pending until that tester provides evidence;
+broader friends rollout follows successful pilot acceptance. Do not give friends developer roles.
+
+If a loaned phone becomes available, select the owner's team in Xcode, connect/unlock/trust the phone,
 enable Developer Mode if requested, select that device and Run. Verify the oldest supported phone/OS
-and a larger model. Run the full repository production gate and Docker health check in `AGENTS.md`.
+and a larger model as tester coverage permits. Run the repository production gate and Docker health check in `AGENTS.md`.
 The native shared tests exercise callback validation, single use, failed persistence and concurrent
 refresh; they are not physical browser, camera, Keychain-failure-injection or lifecycle evidence.
 
@@ -92,12 +103,45 @@ Internal Only for a build intended for friends. Retain the archive, matching dSY
 version/build, environment and sanitized validation/upload output. Inspect the icon, resources,
 packaged configuration, iPhone device family, entitlements and privacy report before uploading.
 
+Current 0.2 (1) evidence: the unsigned archive was exported as a verified distribution-signed IPA.
+Organizer validation stops at the archive's missing team metadata. After explicit owner approval for
+remote validation, `xcodebuild -exportArchive` with `method=validation`, `destination=upload`, the
+verified team and automatic signing reached App Store Connect lookup, then failed because no app
+record exists for `com.mirabelle.app.ios.production`. Create/verify that record before retrying this
+validation-only route. Keep `manageAppVersionAndBuildNumber=false` and retain the exact version/build
+and matching symbols. `destination=upload` is required by Xcode for method `validation`; this does not
+authorize changing the method to an actual App Store Connect release upload. No archive metadata was
+patched to conceal the original unsigned provenance. The current iPhone screenshots are visually
+approved; merge, release upload and invitations remain separate actions.
+
+After the missing record was created as owner-selected **Mirabelle café** (`6824657104`), Apple
+rejected the original icon with error 90717. The owner-approved centered opaque revision was rebuilt,
+locally exported/signed and **passed remote Apple validation**: exit 0, `Validated iosApp`,
+`EXPORT SUCCEEDED`. Current candidate archive ends in `-centered-icon-final.xcarchive`; local export
+is `build/ios-export/production-0.2-1-centered-icon/Mirabelle.ipa`. Retain the earlier candidates as
+historical evidence and use `signed-export-centered-icon.json` plus `apple-validation-result.json`
+for the current artifact. No release build was uploaded or submitted for review by validation.
+
+The owner subsequently approved the separate TestFlight upload. It succeeded with external-eligible
+App Store Connect options (`testFlightInternalTestingOnly=false`), symbols included, and unchanged
+version/build. Apple finished processing 0.2 (1) as **Ready to Submit**. Build ID:
+`97c76fef-7292-474f-be24-6baa52e1d3fd`. French What to Test is saved; groups and individual testers
+are both zero. This is not beta-review approval, distribution or a first-device install. Apple shows
+an expiration of 90 days from the displayed upload; record the exact expiry when exposed. Retain
+`testflight-upload-result.json` and the matching current artifact/symbols for the next build.
+
 The host uses UserDefaults for the app's language and legacy credential migration; its privacy manifest
 uses required reason `CA92.1` for app-owned defaults. The simulator binary also imports stat/fstat/lstat
 through bundled resource/file handling; `C617.1` covers files in the app container. It declares no tracking. Dependency manifests
 and any additional required-reason APIs must still be audited in the final archive. Account identity,
 recipes and photos are processed by Mirabelle's server; this must be reflected in the privacy policy
 and App Store Connect privacy answers. Do not equate no tracking with no collected user data.
+
+Run `iosApp/scripts/verify_bundle.py` on the real archive/exported app. In addition to public config,
+resources and privacy declarations, it reads the compiled catalog with macOS `assetutil` and requires
+the 1024-square AppIcon to be opaque. Apple validation rejected the original RGBA/transparent-corner
+asset with error 90717. The corrected iOS icon preserves the existing artwork over an opaque terracotta
+background; preserve the original candidate separately and rebuild/re-sign before revalidation.
 The encryption flag reflects standard OS networking, Keychain, Security and CryptoKit use for OAuth;
 confirm the current export questionnaire against the final packaged dependencies before submission.
 
@@ -106,9 +150,32 @@ not raise the deployment minimum automatically. Recheck [Apple's requirements](h
 at upload time. See [privacy manifests](https://developer.apple.com/documentation/bundleresources/adding-a-privacy-manifest-to-your-app-or-third-party-sdk).
 
 Create/reuse the production App Store Connect record only after verifying the App ID. Complete account
-agreements in the owner's account. Create an internal owner group, install through TestFlight and
-verify sign-in over cellular away from this Mac. Staging distribution needs its own matching app record.
+agreements in the owner's account. An internal owner install is optional when the owner has no iPhone;
+use the external pilot described above for the first install and cellular check away from this Mac.
+Staging distribution needs its own matching app record.
 Record the installed build and preserve its session/data across the next TestFlight update.
+
+### Local distribution export without a registered phone
+
+With the paid team available, the prepared unsigned archive can be exported locally using automatic
+App Store Connect signing. Use a local export-options plist with `method=app-store-connect`,
+`destination=export`, `signingStyle=automatic`, the verified `teamID`, and
+`manageAppVersionAndBuildNumber=false`. The `destination` value is essential: this step does not upload.
+
+```bash
+xcodebuild -exportArchive \
+  -archivePath build/ios-archives/Mirabelle-production-0.2-1.xcarchive \
+  -exportPath build/ios-export/production-0.2-1 \
+  -exportOptionsPlist outputs/ios-testflight/export-options-local.plist \
+  -allowProvisioningUpdates
+```
+
+This command was verified for the current candidate. Automatic provisioning contacts Apple and can
+register/update matching signing resources; it does not register a test phone or send tester invitations.
+Verify the resulting IPA's strict signature, production config, team/application entitlements, App Store
+profile (no device list, `get-task-allow=false`) and executable UUID against the retained dSYM. Use
+`codesign -d --entitlements - --xml` for machine-readable entitlements with this Xcode version.
+The acceptance record identifies the resulting local artifact; App Store Connect validation is separate.
 
 ## Platform acceptance and scope
 
@@ -144,7 +211,7 @@ links, feedback/review contacts and a working dedicated reviewer account with re
 Enter reviewer credentials only in App Store Connect's protected review field, never in this repository.
 Complete the age-rating questionnaire accurately, including the cellar/alcohol content.
 
-Create an external Friends Beta group after internal acceptance. Submit the build for beta review,
+Create an external pilot group after simulator/hosted acceptance and signed-build validation. Submit the build for beta review,
 address any findings, then add a small named email list only after explicit invitation authorization.
 Record review approval separately from invitation delivery and the first friend's independent install,
 sign-in and core-flow acceptance. See [Apple's external workflow](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).

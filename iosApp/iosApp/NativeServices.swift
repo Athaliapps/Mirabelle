@@ -68,7 +68,7 @@ final class NativeServices: NSObject, IosNativeServices,
             }
         }
         session.presentationContextProvider = self
-        session.prefersEphemeralWebBrowserSession = false
+        session.prefersEphemeralWebBrowserSession = true
         authSession = session
         if !session.start() { authSession = nil; completion(nil, "browser_failed") }
     }

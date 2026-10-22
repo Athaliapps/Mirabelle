@@ -7,6 +7,31 @@ committing both TestFlight worktrees and merging them into local `main`. The int
 icon were approved on 19 October 2026. This report does not close each detailed test case below;
 checks without recorded results remain open.
 
+## Local account-switch fix — 22 October 2026
+
+The owner reported that app sign-in selected the test account while Safari in the same simulator
+showed the owner account. This was reproduced on iPhone 17 Pro, iOS 26.4: app logout was followed by
+sign-in and an immediate return to the test recipe list. Safari opened through Manage account showed
+the owner account. No account records were changed.
+
+The owner approved a local fix. iOS authorization now requests an ephemeral browser session. Each
+new sign-in must show a login form without the old browser login. The app still stores its own session
+in Keychain. This change does not clear Safari data or change the server login flow.
+
+The production-configured Debug simulator build passed. Packaged production settings, the four Xcode
+configuration tests and `git diff --check` passed. The updated app was installed and opened on the
+same simulator; the existing app session was retained. The owner then replied “done” to the request
+to log out, check the empty login form and sign in with the intended account. This is recorded as an
+owner-reported manual pass. The agent observed authenticated recipes, then terminated and reopened
+the app. Recipes returned without a sign-in screen or a visible server error. Credentials and account
+identifiers were not read. An image search screen opened during an earlier scroll attempt and was
+closed with zero searches and zero saves.
+
+No new automated test was added for the Apple browser option. The regression check uses the actual
+simulator sign-in window. The owner approved the correction and requested a commit, merge and push
+to `main` on 22 October 2026. This correction is not in the uploaded TestFlight 0.2 (1) build; a new
+TestFlight build requires a separate upload.
+
 ## Earlier acceptance record — 19 October 2026
 
 Status: implementation prepared locally; **not ready for TestFlight distribution or merge**.

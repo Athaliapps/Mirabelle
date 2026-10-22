@@ -5,6 +5,10 @@ Public YouTube videos/Shorts, TikTok videos and Instagram Reels are accepted. An
 in its original language and reads at most 12 evenly spaced frames. The existing managed AI gateway
 extracts recipe drafts into the requested app language. Nothing is saved without review.
 
+Ingredient quantities and units must occur together in a valid source quote. Equivalent spellings
+are accepted without converting amounts. Unsupported amounts are cleared and shown with a warning.
+The time field accepts cited minutes; an hour or second value is not treated as minutes.
+
 Social platforms may block downloads from a data-centre IP. Private, login-only, live and playlist
 content are unsupported. Do not supply personal browser cookies. Pasting recipe text remains the
 fallback. Sampled frames can miss text or actions; quantities must be checked by the user.

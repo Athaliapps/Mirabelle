@@ -3,6 +3,7 @@ package com.mirabelle.app.ui.forms
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,16 +53,14 @@ fun EditorialFormHeader(
 ) {
     if (compact) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 FormBackButton(onClick = onBack)
-                Spacer(Modifier.weight(1f))
-                onDelete?.let {
-                    FormDeleteButton(onClick = it)
-                    Spacer(Modifier.width(6.dp))
-                }
+                onDelete?.let { FormDeleteButton(onClick = it) }
                 FormSaveButton(label = saveLabel, isSaving = isSaving, onClick = onSave)
             }
             FormHeaderTitle(text = title, compact = true)
@@ -126,7 +125,7 @@ private fun FormSaveButton(label: String, isSaving: Boolean, onClick: () -> Unit
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            maxLines = 1,
+            maxLines = 2,
         )
     }
 }

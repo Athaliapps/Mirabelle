@@ -137,6 +137,9 @@ private fun videoWarning(code: String, fr: Boolean): String =
             else "Servings unknown: please fill them in."
         code.startsWith("missing_quantity:") ->
             (if (fr) "Quantité inconnue : " else "Unknown quantity: ") + code.substringAfter(':')
+        code.startsWith("unsupported_measurement:") ->
+            (if (fr) "Quantité ou unité non confirmée : "
+            else "Amount or unit could not be verified: ") + code.substringAfter(':')
         code.startsWith("unsupported_") ->
             if (fr) "Un détail non confirmé par la source a été retiré."
             else "A detail without source evidence was removed."

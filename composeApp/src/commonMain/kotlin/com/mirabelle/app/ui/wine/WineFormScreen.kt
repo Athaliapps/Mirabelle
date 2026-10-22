@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -475,79 +476,95 @@ private fun WineHeroPhotoEditor(
             compact -> 150.dp
             else -> 172.dp
         }
-    Surface(
-        modifier = Modifier.fillMaxWidth().height(height),
-        shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
-        color = CreamBackground,
-        border = BorderStroke(1.dp, BorderRule),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            EditableWineHeroImage(
-                image = state.image,
-                type = state.type,
-                color = state.color,
-                modifier = Modifier.fillMaxSize(),
-                onRemove = onRemove,
+    val actions: @Composable () -> Unit = {
+        PhotoActionChip(
+            label = stringResource(Res.string.action_choose_image),
+            icon = Icons.Outlined.Image,
+            onClick = {
+                pendingScan = false
+                picker.pickFromLibrary()
+            },
+        )
+        PhotoActionChip(
+            label = stringResource(Res.string.action_take_photo),
+            icon = Icons.Filled.PhotoCamera,
+            onClick = {
+                pendingScan = false
+                picker.takePhoto()
+            },
+        )
+        if (canScan) {
+            PhotoActionChip(
+                label =
+                    stringResource(
+                        if (isScanning) Res.string.action_scanning
+                        else Res.string.action_scan_bottle
+                    ),
+                icon = Icons.Outlined.AutoAwesome,
+                onClick = {
+                    pendingScan = true
+                    picker.takePhoto()
+                },
+                accent = true,
+                enabled = !isScanning,
+                loading = isScanning,
             )
-            if (state.image != null) {
-                ImageRemoveOverlayButton(
-                    onClick = onRemove,
-                    modifier =
-                        Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
-                )
-            }
-            Row(
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .padding(if (compact) 12.dp else 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PhotoActionChip(
-                    label = stringResource(Res.string.action_choose_image),
-                    icon = Icons.Outlined.Image,
-                    onClick = {
-                        pendingScan = false
-                        picker.pickFromLibrary()
-                    },
-                )
-                PhotoActionChip(
-                    label = stringResource(Res.string.action_take_photo),
-                    icon = Icons.Filled.PhotoCamera,
-                    onClick = {
-                        pendingScan = false
-                        picker.takePhoto()
-                    },
-                )
-                if (canScan) {
-                    PhotoActionChip(
-                        label =
-                            stringResource(
-                                if (isScanning) Res.string.action_scanning
-                                else Res.string.action_scan_bottle
-                            ),
-                        icon = Icons.Outlined.AutoAwesome,
-                        onClick = {
-                            pendingScan = true
-                            picker.takePhoto()
-                        },
-                        accent = true,
-                        enabled = !isScanning,
-                        loading = isScanning,
-                    )
-                }
-                PhotoActionChip(
-                    label = stringResource(Res.string.action_use_image_url),
-                    icon = Icons.Filled.ContentPaste,
-                    onClick = { showUrlDialog = true },
+        }
+        PhotoActionChip(
+            label = stringResource(Res.string.action_use_image_url),
+            icon = Icons.Filled.ContentPaste,
+            onClick = { showUrlDialog = true },
+        )
+        if (state.image != null) {
+            PhotoActionChip(
+                label = stringResource(Res.string.action_remove_image),
+                icon = Icons.Filled.Close,
+                onClick = onRemove,
+            )
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(height),
+            shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
+            color = CreamBackground,
+            border = BorderStroke(1.dp, BorderRule),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                EditableWineHeroImage(
+                    image = state.image,
+                    type = state.type,
+                    color = state.color,
+                    modifier = Modifier.fillMaxSize(),
+                    onRemove = onRemove,
                 )
                 if (state.image != null) {
-                    PhotoActionChip(
-                        label = stringResource(Res.string.action_remove_image),
-                        icon = Icons.Filled.Close,
+                    ImageRemoveOverlayButton(
                         onClick = onRemove,
+                        modifier =
+                            Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
                     )
                 }
+                if (!compact) {
+                    Row(
+                        modifier =
+                            Modifier.align(Alignment.BottomStart)
+                                .padding(if (compact) 12.dp else 16.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        actions()
+                    }
+                }
+            }
+        }
+        if (compact) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                actions()
             }
         }
     }

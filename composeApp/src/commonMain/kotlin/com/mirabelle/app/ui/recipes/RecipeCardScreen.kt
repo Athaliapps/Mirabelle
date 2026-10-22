@@ -32,6 +32,7 @@ import com.mirabelle.app.ui.components.RatingDisplay
 import com.mirabelle.app.ui.components.RemoteImage
 import com.mirabelle.shared.dto.RecipeDto
 import mirabelle.composeapp.generated.resources.Res
+import mirabelle.composeapp.generated.resources.recipe_meta
 import mirabelle.composeapp.generated.resources.recipe_placeholder
 import mirabelle.composeapp.generated.resources.time_hours
 import mirabelle.composeapp.generated.resources.time_hours_minutes
@@ -78,7 +79,12 @@ fun RecipeCard(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "${formatTime(recipe.time)} · ${recipe.servings} servings",
+                    text =
+                        stringResource(
+                            Res.string.recipe_meta,
+                            formatTime(recipe.time),
+                            "${recipe.servings}",
+                        ),
                     fontSize = if (compact) 15.sp else 16.sp,
                     lineHeight = 22.sp,
                     color = InkSecondary,

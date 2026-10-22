@@ -5,15 +5,42 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
-	<string>Mirabelle</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Mirabelle uses the camera to add photos to recipes, wines, drinks, and cocktails.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Mirabelle uses your photo library to attach existing photos to recipes, wines, drinks, and cocktails.</string>
+	<string>$(MIRABELLE_DISPLAY_NAME)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(MIRABELLE_CALLBACK_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>MirabelleApiOrigin</key>
+	<string>$(MIRABELLE_API_ORIGIN)</string>
+	<key>MirabelleEnvironment</key>
+	<string>$(MIRABELLE_ENVIRONMENT)</string>
+	<key>MirabelleIdentityOrigin</key>
+	<string>$(MIRABELLE_IDENTITY_ORIGIN)</string>
+	<key>MirabelleOAuthClientId</key>
+	<string>$(MIRABELLE_OAUTH_CLIENT_ID)</string>
+	<key>MirabelleOAuthRedirectUri</key>
+	<string>$(MIRABELLE_OAUTH_REDIRECT_URI)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
+		#if MIRABELLE_LOCAL_NETWORKING
 		<true/>
+#else
+		<false/>
+#endif
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Mirabelle uses the camera to add photos to recipes, wines, drinks, and cocktails.</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 </dict>
 </plist>

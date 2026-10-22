@@ -52,10 +52,8 @@ building the APK does not deploy those services. See the [Android plan](android-
 - iOS stores the authorization header in Keychain with
   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. Existing `NSUserDefaults` auth values are
   migrated on first read and then removed.
-- The self-hosted native OIDC flow uses the browser plus `/auth/native/exchange`; it does not require a
-  custom URL callback. For a future iOS hosted callback, add matching
-  `CFBundleURLTypes` in `iosApp/iosApp/Info.plist` and register the same redirect URI with the
-  provider.
+- The self-hosted native OIDC flow uses the browser plus `/auth/native/exchange`. Hosted iOS uses
+  the exact environment callback in `CFBundleURLTypes` and the Cloud public-client registration.
 
 ## Web/Wasm
 
@@ -72,3 +70,33 @@ web app.
 Self-hosted logout posts to `/auth/logout`, clears the server cookie/session when present, and removes local
 client authorization state on Android, iOS, and Wasm. Auth-required responses also clear persisted
 client credentials so stale tokens do not reappear after an app restart.
+
+## Hosted iOS
+
+The iOS host initializes public environment configuration and `HostedSession` before DI/Compose.
+Swift supplies Apple `ASWebAuthenticationSession`, Security random bytes and CryptoKit SHA-256;
+shared Kotlin owns PKCE, exact callback/state/age validation, refresh serialization and account state.
+The auth session is retained with a foreground scene anchor. Cancellation clears the pending attempt
+through the shared session and allows retry; URL delivery also handles the SwiftUI open-URL lifecycle.
+An interrupted browser process may need a new sign-in; no code exchange is replayed automatically.
+
+The whole hosted record (tokens, pending PKCE and refresh-in-flight marker) is atomically replaced in
+Keychain before session state is published. Every Security status is checked. Hosted records use
+`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, a service derived from the environment bundle ID,
+and account `session-v1`. There is no shared Keychain access group. Existing self-hosted credentials
+remain separate with their checked legacy migration; they are never interpreted as hosted tokens.
+Storage initialization failures display a retry state instead of silently treating storage as empty.
+
+Darwin API requests share the origin-scoped session plugin. API and OAuth redirects are disabled,
+no request-retry plugin is installed, URLCache/cookies are disabled for native API/OAuth sessions,
+and private Coil memory/disk caches are disabled. Images use the same authenticated client so expiry
+is handled before their request. The native transport's interruption behavior still requires physical
+acceptance; source settings alone do not prove absence of every system-level retry.
+Account changes dispose the existing keyed signed-in navigation/ViewModel state. Verify account A/B
+and private media isolation across relaunch before shipping. Logout clears durable local session
+before remote revocation and reports when revocation could not be confirmed.
+
+Hosted clients are public and carry no OAuth/provider secrets. Cloud requires exact iOS registration
+alongside Android. The iOS configuration preflight rejects mixed environments and unintended local
+origins; local networking is enabled only in explicit Debug development configuration. The current
+[acceptance record](ios-delivery-acceptance.md) distinguishes implementation from device evidence.

@@ -1,5 +1,8 @@
 package com.mirabelle.app.auth
 
+import com.mirabelle.app.IosApplication
+import com.mirabelle.shared.auth.HostedAuthRuntime
+import com.mirabelle.shared.auth.HostedSessionRecord
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -10,6 +13,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.serialization.json.Json
 import platform.CoreFoundation.CFDataCreate
 import platform.CoreFoundation.CFDataGetBytePtr
 import platform.CoreFoundation.CFDataGetLength
@@ -18,11 +22,15 @@ import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionaryRef
 import platform.CoreFoundation.CFDictionarySetValue
 import platform.CoreFoundation.CFMutableDictionaryRef
+import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.CFStringCreateWithCString
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFAllocatorDefault
 import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFStringEncodingUTF8
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
+import platform.Foundation.NSBundle
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.Security.SecItemAdd
@@ -33,6 +41,7 @@ import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+import platform.Security.kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 import platform.Security.kSecAttrAccount
 import platform.Security.kSecAttrService
 import platform.Security.kSecClass
@@ -73,42 +82,92 @@ actual object AuthCredentialStore {
         }
     }
 
-    @OptIn(ExperimentalForeignApi::class)
-    private fun loadFromKeychain(): String? = memScoped {
-        val result = alloc<CFTypeRefVar>()
-        val status = SecItemCopyMatching(keychainQuery(returnData = true), result.ptr)
-        if (status != errSecSuccess) return@memScoped null
+    fun readHostedSession(): HostedSessionRecord? =
+        loadFromKeychain(hosted = true)?.let { Json.decodeFromString<HostedSessionRecord>(it) }
 
-        val data: CFDataRef? = result.value?.reinterpret()
-        data?.toByteArray()?.decodeToString()
+    fun writeHostedSession(record: HostedSessionRecord?) {
+        if (record == null) deleteFromKeychain(hosted = true)
+        else saveToKeychain(Json.encodeToString(record), hosted = true)
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun saveToKeychain(header: String) {
-        val data = header.encodeToByteArray().toCfData() ?: return
-        val attributes = mutableCfDictionary()
-        attributes.setCfValue(kSecValueData, data)
+    private fun loadFromKeychain(hosted: Boolean = false): String? = memScoped {
+        val result = alloc<CFTypeRefVar>()
+        val query = keychainQuery(returnData = true, hosted = hosted)
+        val status =
+            try {
+                SecItemCopyMatching(query, result.ptr)
+            } finally {
+                CFRelease(query)
+            }
+        if (status == errSecItemNotFound) return@memScoped null
+        check(status == errSecSuccess) { "Keychain read failed: $status" }
 
-        val status = SecItemUpdate(keychainQuery(), attributes)
-        if (status == errSecItemNotFound) {
-            val item = keychainQuery()
-            item.setCfValue(kSecValueData, data)
-            SecItemAdd(item, null)
+        val data: CFDataRef? = result.value?.reinterpret()
+        try {
+            data?.toByteArray()?.decodeToString()
+        } finally {
+            result.value?.let { CFRelease(it) }
         }
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun deleteFromKeychain() {
-        SecItemDelete(keychainQuery())
+    private fun saveToKeychain(header: String, hosted: Boolean = false) {
+        val data = requireNotNull(header.encodeToByteArray().toCfData())
+        val attributes = mutableCfDictionary()
+        val query = keychainQuery(hosted = hosted)
+        try {
+            attributes.setCfValue(kSecValueData, data)
+            var status = SecItemUpdate(query, attributes)
+            if (status == errSecItemNotFound) {
+                query.setCfValue(kSecValueData, data)
+                status = SecItemAdd(query, null)
+            }
+            check(status == errSecSuccess) { "Keychain write failed: $status" }
+        } finally {
+            CFRelease(data)
+            CFRelease(attributes)
+            CFRelease(query)
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun keychainQuery(returnData: Boolean = false): CFDictionaryRef =
+    private fun deleteFromKeychain(hosted: Boolean = false) {
+        val query = keychainQuery(hosted = hosted)
+        val status =
+            try {
+                SecItemDelete(query)
+            } finally {
+                CFRelease(query)
+            }
+        check(status == errSecSuccess || status == errSecItemNotFound) {
+            "Keychain delete failed: $status"
+        }
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun keychainQuery(
+        returnData: Boolean = false,
+        hosted: Boolean = false,
+    ): CFDictionaryRef =
         mutableCfDictionary().apply {
             setCfValue(kSecClass, kSecClassGenericPassword)
-            setCfValue(kSecAttrService, SERVICE.toCfString())
-            setCfValue(kSecAttrAccount, ACCOUNT.toCfString())
-            setCfValue(kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            val service =
+                (if (hosted) "${NSBundle.mainBundle.bundleIdentifier}.hosted-auth" else SERVICE)
+                    .toCfString()
+            val account = (if (hosted) "session-v1" else ACCOUNT).toCfString()
+            try {
+                setCfValue(kSecAttrService, service)
+                setCfValue(kSecAttrAccount, account)
+            } finally {
+                CFRelease(service)
+                CFRelease(account)
+            }
+            setCfValue(
+                kSecAttrAccessible,
+                if (hosted) kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                else kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            )
             if (returnData) {
                 setCfValue(kSecReturnData, kCFBooleanTrue)
                 setCfValue(kSecMatchLimit, kSecMatchLimitOne)
@@ -117,8 +176,12 @@ actual object AuthCredentialStore {
 
     @OptIn(ExperimentalForeignApi::class)
     private fun mutableCfDictionary(): CFMutableDictionaryRef =
-        CFDictionaryCreateMutable(kCFAllocatorDefault, 0, null, null)
-            ?: error("Could not create Keychain query")
+        CFDictionaryCreateMutable(
+            kCFAllocatorDefault,
+            0,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        ) ?: error("Could not create Keychain query")
 
     @OptIn(ExperimentalForeignApi::class)
     private fun CFMutableDictionaryRef.setCfValue(key: CValuesRef<*>?, value: CValuesRef<*>?) {
@@ -137,6 +200,7 @@ actual object AuthCredentialStore {
     @OptIn(ExperimentalForeignApi::class)
     private fun CFDataRef.toByteArray(): ByteArray {
         val size = CFDataGetLength(this).toInt()
+        if (size == 0) return ByteArray(0)
         val bytes = ByteArray(size)
         val source = CFDataGetBytePtr(this) ?: return bytes
         bytes.usePinned { pinned -> memcpy(pinned.addressOf(0), source, size.convert()) }
@@ -146,6 +210,19 @@ actual object AuthCredentialStore {
 
 actual object ExternalUrlLauncher {
     actual fun open(url: String) {
-        NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it) }
+        val session = HostedAuthRuntime.session
+        if (
+            session != null &&
+                url.startsWith("${session.config.identityOrigin}/v1/oauth/authorize?")
+        ) {
+            IosApplication.services.authorize(url) { callback, error ->
+                if (callback != null) HostedAuthRuntime.callbacks.trySend(callback)
+                else HostedAuthRuntime.browserResults.trySend(error ?: "cancelled")
+            }
+        } else {
+            val target = requireNotNull(NSURL.URLWithString(url))
+            check(UIApplication.sharedApplication.canOpenURL(target))
+            UIApplication.sharedApplication.openURL(target, emptyMap<Any?, Any>(), null)
+        }
     }
 }

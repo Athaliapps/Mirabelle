@@ -15,6 +15,7 @@ object VideoRecipeExtraction {
         separate evidence fields time, servings, ingredients.0.qty. Each quote must be a short exact
         substring of the description or one source segment; copy its offsetMs or use null for description.
         For each ingredient, cite the full ingredient phrase including its identity, not only a number or unit.
+        Cite quantities and units together. Only return total time when the evidence states it in minutes.
         Keep ingredient alternatives together in one ingredient entry rather than adding both alternatives.
         Flag conflicts and missing facts in warnings; omit conflicting values. Visual observations cover sampled frames only, not the entire video. Preserve conflicts between spoken and visual amounts as warnings.
         Evidence quotes remain in the source language. Recipe prose follows the requested output language.
@@ -76,6 +77,8 @@ object VideoRecipeExtraction {
                         }
                     fun quote(field: String) =
                         evidence.filter { it.field == field }.joinToString(" ") { it.quote }
+                    fun quotes(vararg fields: String) =
+                        evidence.filter { it.field in fields }.map { it.quote }
                     fun numeric(field: String, value: Double?): Double? =
                         value?.takeIf {
                             it.isFinite() &&
@@ -85,7 +88,10 @@ object VideoRecipeExtraction {
                                 }
                         }
                     val warnings = recipe.warnings.toMutableList()
-                    val time = numeric("time", recipe.time?.toDouble())?.toInt()
+                    val time =
+                        numeric("time", recipe.time?.toDouble())?.toInt()?.takeIf {
+                            VideoMeasurementEvidence.supportsMinutes(it, quotes("time"))
+                        }
                     val servings = numeric("servings", recipe.servings?.toDouble())?.toInt()
                     if (time == null) warnings += "missing_time"
                     if (servings == null) warnings += "missing_servings"
@@ -116,8 +122,27 @@ object VideoRecipeExtraction {
                                 null
                             } else {
                                 val qty = numeric("ingredients.$index.qty", ingredient.qty)
-                                if (qty == null) warnings += "missing_quantity: ${ingredient.name}"
-                                ingredient.copy(qty = qty)
+                                val supported =
+                                    qty != null &&
+                                        VideoMeasurementEvidence.supportsQuantity(
+                                            qty,
+                                            ingredient.unit,
+                                            quotes(
+                                                "ingredients.$index",
+                                                "ingredients.$index.name",
+                                                "ingredients.$index.qty",
+                                            ),
+                                        )
+                                if (!supported) {
+                                    warnings += "missing_quantity: ${ingredient.name}"
+                                    if (ingredient.qty != null || ingredient.unit.isNotBlank()) {
+                                        warnings += "unsupported_measurement: ${ingredient.name}"
+                                    }
+                                }
+                                ingredient.copy(
+                                    qty = qty.takeIf { supported },
+                                    unit = ingredient.unit.takeIf { supported }.orEmpty(),
+                                )
                             }
                         }
                     val steps =
@@ -152,15 +177,5 @@ object VideoRecipeExtraction {
         )
     }
 
-    private fun numbers(text: String): List<Double> =
-        Regex("\\d+(?:[.,]\\d+)?(?:/\\d+)?")
-            .findAll(text)
-            .mapNotNull {
-                val parts = it.value.replace(',', '.').split('/')
-                val value = parts[0].toDoubleOrNull() ?: return@mapNotNull null
-                if (parts.size == 2)
-                    parts[1].toDoubleOrNull()?.takeIf { d -> d != 0.0 }?.let { d -> value / d }
-                else value
-            }
-            .toList()
+    private fun numbers(text: String): List<Double> = VideoMeasurementEvidence.numbers(text)
 }

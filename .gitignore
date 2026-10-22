@@ -94,3 +94,7 @@ CleanShot*
 docs/private_doc/*
 mirabelle-model-results
 spikes/
+
+iosApp/Configuration/Local.xcconfig
+*.xcarchive/
+*.ipa

@@ -1,0 +1,148 @@
+package com.mirabelle.server.video
+
+import com.mirabelle.shared.dto.*
+import kotlin.test.*
+
+class VideoMeasurementValidationTest {
+    @Test
+    fun removesAmountsWithUnsupportedUnits() {
+        for ((source, quantity, unit) in
+            listOf(
+                Triple("200 g flour", 200.0, "kg"),
+                Triple("1 tsp flour", 1.0, "tbsp"),
+                Triple("200 grammes de farine", 200.0, "mg"),
+                Triple("200g flour", 200.0, "kg"),
+                Triple("200 g flour and 5 kg sugar", 200.0, "kg"),
+                Triple("200 flour", 200.0, "."),
+                Triple("2 livres de farine", 2.0, "lb"),
+            )) {
+            val recipe = validateIngredient(source, quantity, unit)
+            assertNull(recipe.ingredients.single().qty, source)
+            assertEquals("", recipe.ingredients.single().unit, source)
+            assertTrue(recipe.warnings.any { it.startsWith("unsupported_measurement:") }, source)
+        }
+    }
+
+    @Test
+    fun preservesEquivalentUnitSpellingsWithoutConvertingAmounts() {
+        for ((source, quantity, unit) in
+            listOf(
+                Triple("200 grammes de farine", 200.0, "g"),
+                Triple("200 grams flour", 200.0, "g"),
+                Triple("2 kilograms flour", 2.0, "kg"),
+                Triple("20 millilitres water", 20.0, "ml"),
+                Triple("1 cuillère à soupe de farine", 1.0, "tbsp"),
+                Triple("1 c. à s. de farine", 1.0, "tbsp"),
+                Triple("1/2 cup flour", 0.5, "cups"),
+                Triple("2 SCOOPS flour", 2.0, "scoops"),
+                Triple("200\u00a0g de farine", 200.0, "g"),
+                Triple("1,5 litres water", 1.5, "l"),
+            )) {
+            val ingredient = validateIngredient(source, quantity, unit).ingredients.single()
+            assertEquals(quantity, ingredient.qty, source)
+            assertEquals(unit, ingredient.unit, source)
+        }
+    }
+
+    @Test
+    fun doesNotCombineAQuantityWithAUnitFromAnotherCitation() {
+        val recipe =
+            validateIngredient("200 g flour and 5 kg sugar", 200.0, "kg", "200", "5 kg sugar")
+        assertNull(recipe.ingredients.single().qty)
+        assertEquals("", recipe.ingredients.single().unit)
+    }
+
+    @Test
+    fun doesNotDropAUnitToTurnAMeasurementIntoACount() {
+        val ingredient = validateIngredient("200 g flour", 200.0, "").ingredients.single()
+        assertNull(ingredient.qty)
+        assertEquals("", ingredient.unit)
+    }
+
+    @Test
+    fun doesNotTreatACroppedQuantityQuoteAsACount() {
+        for (quote in listOf("200", "200 ")) {
+            val ingredient =
+                validateIngredient("200 g flour", 200.0, "", quote, "flour").ingredients.single()
+            assertNull(ingredient.qty, quote)
+            assertEquals("", ingredient.unit, quote)
+        }
+    }
+
+    @Test
+    fun preservesUnitlessIngredientCounts() {
+        val ingredient = validateIngredient("2 eggs", 2.0, "").ingredients.single()
+        assertEquals(2.0, ingredient.qty)
+        assertEquals("", ingredient.unit)
+    }
+
+    @Test
+    fun clearsTheUnitWhenTheQuantityIsUnknown() {
+        val ingredient = validateIngredient("flour", null, "kg").ingredients.single()
+        assertNull(ingredient.qty)
+        assertEquals("", ingredient.unit)
+    }
+
+    @Test
+    fun doesNotTreatHoursOrSecondsAsMinutes() {
+        for (source in listOf("Bake for 2 hours.", "Mix for 2 seconds.")) {
+            val recipe = validateTime(source, 2)
+            assertNull(recipe.time, source)
+            assertTrue("missing_time" in recipe.warnings, source)
+        }
+    }
+
+    @Test
+    fun preservesTimesCitedInMinutes() {
+        for (source in listOf("Bake for 20 minutes.", "Cuire 20 min.")) {
+            assertEquals(20, validateTime(source, 20).time, source)
+        }
+    }
+
+    private fun validateIngredient(
+        description: String,
+        quantity: Double?,
+        unit: String,
+        quantityQuote: String = description,
+        ingredientQuote: String = description,
+    ): VideoRecipeDraftDto =
+        VideoRecipeExtraction.validate(
+                VideoExtractionDto(
+                    listOf(
+                        VideoRecipeDraftDto(
+                            "Bread",
+                            ingredients = listOf(VideoIngredientDto("flour", quantity, unit)),
+                            evidence =
+                                listOf(
+                                    VideoEvidenceDto("ingredients.0", ingredientQuote),
+                                    VideoEvidenceDto("ingredients.0.qty", quantityQuote),
+                                ),
+                        )
+                    )
+                ),
+                VideoSourceDto("https://youtu.be/abcdefghijk", "youtube", description = description),
+            )
+            .recipes
+            .single()
+
+    private fun validateTime(description: String, minutes: Int): VideoRecipeDraftDto =
+        VideoRecipeExtraction.validate(
+                VideoExtractionDto(
+                    listOf(
+                        VideoRecipeDraftDto(
+                            "Bread",
+                            time = minutes,
+                            steps = listOf(description),
+                            evidence =
+                                listOf(
+                                    VideoEvidenceDto("time", description),
+                                    VideoEvidenceDto("steps.0", description),
+                                ),
+                        )
+                    )
+                ),
+                VideoSourceDto("https://youtu.be/abcdefghijk", "youtube", description = description),
+            )
+            .recipes
+            .single()
+}

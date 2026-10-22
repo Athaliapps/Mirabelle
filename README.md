@@ -39,7 +39,10 @@ Build Android debug:
 Android emulator builds use `http://10.0.2.2:8081` for the local server. For a physical device, pass
 `-Dmirabelle.baseUrl=http://<your-lan-ip>:8081` when launching the app.
 
-Run iOS from Xcode by opening `iosApp/` and selecting the iOS app scheme.
+Run iOS by opening `iosApp/iosApp.xcodeproj` and selecting the shared `iosApp` scheme.
+Debug uses hosted staging and Release uses production; an explicit local endpoint requires the
+configuration in [the iOS build/TestFlight runbook](docs/ios-release-plan.md). See
+[the iOS acceptance record](docs/ios-delivery-acceptance.md) before treating a build as distributable.
 
 ## Verification
 

@@ -159,31 +159,19 @@ fun App() {
                     ) {
                         val isDesktop = maxWidth >= 900.dp
 
-                        if (isDesktop) {
-                            // ── Desktop: sidebar + content ──
-                            Row(Modifier.fillMaxSize()) {
+                        val onTabSelected: (Route) -> Unit = { route ->
+                            backStack.clear()
+                            backStack.add(route)
+                        }
+                        Row(Modifier.fillMaxSize()) {
+                            if (isDesktop) {
                                 MirabelleSidebar(
                                     currentRoute = currentTopLevelRoute,
                                     onManageAccount = onManageAccount,
-                                    onTabSelected = { route ->
-                                        // Replace stack with new top-level tab
-                                        backStack.clear()
-                                        backStack.add(route)
-                                    },
+                                    onTabSelected = onTabSelected,
                                 )
-                                Column(Modifier.weight(1f).fillMaxHeight()) {
-                                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                                        AppNavHost(
-                                            backStack,
-                                            onLogout = authViewModel::logout,
-                                            onManageAccount = onManageAccount,
-                                        )
-                                    }
-                                }
                             }
-                        } else {
-                            // ── Mobile: content + bottom bar ──
-                            Column(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     AppNavHost(
                                         backStack,
@@ -191,13 +179,12 @@ fun App() {
                                         onManageAccount = onManageAccount,
                                     )
                                 }
-                                MirabelleBottomBar(
-                                    currentRoute = currentTopLevelRoute,
-                                    onTabSelected = { route ->
-                                        backStack.clear()
-                                        backStack.add(route)
-                                    },
-                                )
+                                if (!isDesktop) {
+                                    MirabelleBottomBar(
+                                        currentRoute = currentTopLevelRoute,
+                                        onTabSelected = onTabSelected,
+                                    )
+                                }
                             }
                         }
                     }

@@ -264,8 +264,26 @@ class WineAiEnrichmentService(
     suspend fun recognizeRecipePhoto(
         upload: UploadedImagePart,
         language: String,
+    ): com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto =
+        recognizeRecipePhoto(listOf(upload), language)
+
+    suspend fun recognizeRecipePhoto(
+        uploads: List<UploadedImagePart>,
+        language: String,
     ): com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto {
-        val base = validatedPhotoRecognitionRequest(upload, language)
+        val maxBytes =
+            System.getenv("MIRABELLE_MAX_IMAGE_BYTES")?.toLongOrNull()
+                ?: com.mirabelle.shared.dto.MAX_RECIPE_PHOTO_BYTES
+        require(
+            com.mirabelle.shared.dto.recipePhotoValidationError(
+                uploads.map { it.bytes },
+                maxBytes,
+            ) == null
+        ) {
+            "Invalid recipe photo selection"
+        }
+        val requests = uploads.map { validatedPhotoRecognitionRequest(it, language) }
+        val base = requests.first()
         val request =
             base.copy(
                 messages =
@@ -286,11 +304,13 @@ class WineAiEnrichmentService(
                                         put("type", "text")
                                         put(
                                             "text",
-                                            "Read this written recipe photo and return Mirabelle recipe JSON only.",
+                                            "Read these written recipe photos in the supplied order as pages of one recipe and return Mirabelle recipe JSON only.",
                                         )
                                     }
                                 )
-                                add(base.messages.last().content.jsonArray.last())
+                                requests.forEach {
+                                    add(it.messages.last().content.jsonArray.last())
+                                }
                             },
                         ),
                     ),
@@ -303,7 +323,12 @@ class WineAiEnrichmentService(
                 chatCompletionContent(
                     request,
                     operation = "recipe_photo_recognition",
-                    inputForLogs = mapOf("byteCount" to upload.bytes.size, "language" to language),
+                    inputForLogs =
+                        mapOf(
+                            "byteCount" to uploads.sumOf { it.bytes.size.toLong() },
+                            "photoCount" to uploads.size,
+                            "language" to language,
+                        ),
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

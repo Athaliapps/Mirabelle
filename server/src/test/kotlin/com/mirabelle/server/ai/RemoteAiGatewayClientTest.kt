@@ -21,7 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 
 class RemoteAiGatewayClientTest {
     @Test
@@ -152,11 +152,19 @@ class RemoteAiGatewayClientTest {
                 "Photo recipe",
                 service
                     .recognizeRecipePhoto(
-                        UploadedImagePart(
-                            "photo",
-                            "recipe.jpg",
-                            "image/jpeg",
-                            byteArrayOf(255.toByte(), 216.toByte(), 255.toByte()),
+                        listOf(
+                            UploadedImagePart(
+                                "first",
+                                "page1.jpg",
+                                "image/jpeg",
+                                byteArrayOf(255.toByte(), 216.toByte(), 255.toByte()),
+                            ),
+                            UploadedImagePart(
+                                "second",
+                                "page2.jpg",
+                                "image/jpeg",
+                                byteArrayOf(255.toByte(), 216.toByte(), 255.toByte(), 1),
+                            ),
                         ),
                         "en",
                     )
@@ -177,6 +185,25 @@ class RemoteAiGatewayClientTest {
                     .messages
                     .toString()
                     .contains("data:image/jpeg;base64,AQID")
+            )
+            val recipeParts =
+                completions
+                    .single { it.operation == "recipe_photo_recognition" }
+                    .messages
+                    .last()
+                    .jsonObject
+                    .getValue("content")
+                    .jsonArray
+            assertEquals(
+                listOf("data:image/jpeg;base64,/9j/", "data:image/jpeg;base64,/9j/AQ=="),
+                recipeParts.drop(1).map {
+                    it.jsonObject
+                        .getValue("image_url")
+                        .jsonObject
+                        .getValue("url")
+                        .jsonPrimitive
+                        .content
+                },
             )
             assertTrue(completions.all { it.tenantId == "018f3b3f-47ca-7f89-88aa-35f747a7a321" })
             assertEquals(1, tokenExchanges.get())

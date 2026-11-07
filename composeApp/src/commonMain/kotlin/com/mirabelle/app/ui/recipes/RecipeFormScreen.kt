@@ -169,7 +169,10 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
         )
     }
     if (state.isPhotoScanning) {
-        RecipeScanWaitingScreen(photo = state.scanPhoto, onCancel = viewModel::cancelPhotoScan)
+        RecipeScanWaitingScreen(
+            photo = state.scanPhotos.firstOrNull(),
+            onCancel = viewModel::cancelPhotoScan,
+        )
     }
 }
 

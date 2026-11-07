@@ -31,6 +31,8 @@ interface IosNativeServices {
 
     fun pickImage(camera: Boolean, completion: (ByteArray?, String?) -> Unit)
 
+    fun pickImages(camera: Boolean, maxImages: Int, completion: (List<ByteArray>?, String?) -> Unit)
+
     fun importArchive(completion: (String?, ByteArray?, String?) -> Unit)
 
     fun exportArchive(name: String, bytes: ByteArray, completion: (String?) -> Unit)

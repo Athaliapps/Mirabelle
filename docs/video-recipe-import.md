@@ -68,8 +68,10 @@ No provider response, media URL, transcript or key is logged.
 
 Limits: 20-minute source duration, 100 MB downloaded media, compressed audio below 24 MB, 12 frames,
 100,000 source characters, two concurrent worker jobs, bounded subprocess and OpenAI timeouts.
-Async transcription/frame jobs are idempotent in worker memory for one hour. On worker restart,
-polling a lost job fails closed instead of repeating a paid operation automatically.
+Run one worker process and one replica. Each submission and all its polls must reach that process.
+It holds job IDs and results in memory for one hour. A restart or rolling replacement loses these
+records. A poll for a lost job returns `provider_outcome_unknown`. Wait for active imports to finish
+before an upgrade or rollback. A new submission can incur a second provider charge.
 
 ## API and data lifecycle
 

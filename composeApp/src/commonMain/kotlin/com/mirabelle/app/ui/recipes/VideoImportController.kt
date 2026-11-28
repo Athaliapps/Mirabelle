@@ -15,17 +15,21 @@ internal data class VideoImportUiState(
     val error: String? = null,
     val pastedText: String = "",
     val review: Boolean = false,
+    val selectedRecipeIndex: Int? = null,
 )
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 internal class VideoImportController(
     private val repository: VideoImportRepository?,
     private val scope: CoroutineScope,
+    private val onRecipeSelected: (VideoRecipeDraftDto, String) -> Unit = { _, _ -> },
 ) {
     val state = MutableStateFlow(VideoImportUiState())
     var language = "en"
     private var lastRequest: VideoImportRequestDto? = null
     private val capabilitiesMutex = Mutex()
+    private var importJob: Job? = null
+    private var requestGeneration = 0L
 
     init {
         scope.launch {
@@ -39,7 +43,7 @@ internal class VideoImportController(
         }
     }
 
-    private suspend fun refreshCapabilities(): VideoImportCapabilitiesDto =
+    private suspend fun refreshCapabilities(generation: Long? = null): VideoImportCapabilitiesDto =
         capabilitiesMutex.withLock {
             val result =
                 try {
@@ -48,10 +52,14 @@ internal class VideoImportController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    state.update { it.copy(enabled = null) }
+                    currentCoroutineContext().ensureActive()
+                    if (generation == null || generation == requestGeneration)
+                        state.update { it.copy(enabled = null) }
                     throw e
                 }
-            state.update { it.copy(enabled = result.enabled) }
+            currentCoroutineContext().ensureActive()
+            if (generation == null || generation == requestGeneration)
+                state.update { it.copy(enabled = result.enabled) }
             result
         }
 
@@ -60,7 +68,29 @@ internal class VideoImportController(
     }
 
     fun dismiss() {
+        cancelPending()
         state.update { it.copy(review = false) }
+    }
+
+    fun cancelPending() {
+        requestGeneration++
+        importJob?.cancel()
+        importJob = null
+        if (state.value.busy)
+            state.update { it.copy(busy = false, job = null, error = null, review = false) }
+    }
+
+    fun selectRecipe(index: Int) {
+        val current = state.value
+        if (!current.review || current.job?.stage != "ready") return
+        val recipe = current.job.result?.recipes?.getOrNull(index) ?: return
+        val url = current.job.source?.url ?: lastRequest?.url ?: return
+        state.update { it.copy(selectedRecipeIndex = index) }
+        onRecipeSelected(recipe, url)
+    }
+
+    private fun selectSingleRecipe() {
+        if (state.value.job?.result?.recipes?.size == 1) selectRecipe(0)
     }
 
     fun start(url: String) {
@@ -72,6 +102,7 @@ internal class VideoImportController(
                 lastRequest?.pastedText == text
         ) {
             state.update { it.copy(review = true) }
+            selectSingleRecipe()
             return
         }
         val request =
@@ -81,42 +112,66 @@ internal class VideoImportController(
                     state.value.job?.stage !in setOf("ready", "failed")
             } ?: VideoImportRequestDto(Uuid.random().toString(), url, language, text)
         lastRequest = request
-        state.update { it.copy(busy = true, error = null, job = null) }
-        scope.launch {
-            try {
-                withTimeout(620_000) {
-                    val capabilities = refreshCapabilities()
-                    if (!capabilities.enabled) {
-                        state.update {
-                            it.copy(busy = false, error = capabilities.reason ?: "not_configured")
+        val generation = ++requestGeneration
+        state.update {
+            it.copy(
+                busy = true,
+                error = null,
+                job = null,
+                review = false,
+                selectedRecipeIndex = null,
+            )
+        }
+        importJob =
+            scope.launch {
+                try {
+                    withTimeout(620_000) {
+                        val capabilities = refreshCapabilities(generation)
+                        ensureActive()
+                        if (generation != requestGeneration) return@withTimeout
+                        if (!capabilities.enabled) {
+                            state.update {
+                                it.copy(
+                                    busy = false,
+                                    error = capabilities.reason ?: "not_configured",
+                                )
+                            }
+                            return@withTimeout
                         }
-                        return@withTimeout
+                        val activeRepository = requireNotNull(repository)
+                        var job = activeRepository.create(request)
+                        while (true) {
+                            ensureActive()
+                            if (generation != requestGeneration) return@withTimeout
+                            state.update { it.copy(job = job) }
+                            if (job.stage in setOf("ready", "failed")) break
+                            delay(2500)
+                            job = activeRepository.get(job.id)
+                        }
+                        if (generation != requestGeneration) return@withTimeout
+                        importJob = null
+                        state.update {
+                            it.copy(busy = false, error = job.error, review = job.stage == "ready")
+                        }
+                        if (generation == requestGeneration) selectSingleRecipe()
                     }
-                    val activeRepository = requireNotNull(repository)
-                    var job = activeRepository.create(request)
-                    while (true) {
-                        state.update { it.copy(job = job) }
-                        if (job.stage in setOf("ready", "failed")) break
-                        delay(2500)
-                        job = activeRepository.get(job.id)
-                    }
+                } catch (e: CancellationException) {
+                    if (e !is TimeoutCancellationException) throw e
+                    ensureActive()
+                    if (generation != requestGeneration) return@launch
+                    state.update { it.copy(busy = false, error = "deadline_exceeded") }
+                } catch (e: Exception) {
+                    ensureActive()
+                    if (generation != requestGeneration) return@launch
                     state.update {
-                        it.copy(busy = false, error = job.error, review = job.stage == "ready")
+                        it.copy(
+                            busy = false,
+                            error =
+                                (e as? com.mirabelle.shared.repository.VideoImportException)?.code
+                                    ?: "connection_failed",
+                        )
                     }
-                }
-            } catch (e: CancellationException) {
-                if (e !is TimeoutCancellationException) throw e
-                state.update { it.copy(busy = false, error = "deadline_exceeded") }
-            } catch (e: Exception) {
-                state.update {
-                    it.copy(
-                        busy = false,
-                        error =
-                            (e as? com.mirabelle.shared.repository.VideoImportException)?.code
-                                ?: "connection_failed",
-                    )
                 }
             }
-        }
     }
 }

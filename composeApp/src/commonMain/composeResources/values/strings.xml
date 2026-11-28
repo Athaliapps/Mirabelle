@@ -148,11 +148,11 @@
     <string name="field_pairings">Pairings</string>
     <string name="field_notes">Notes</string>
     <string name="field_hex">Hex</string>
-    <string name="field_import_url">Recipe URL</string>
+    <string name="field_import_url">Recipe or video link</string>
     <string name="field_image_url">Image URL</string>
     <string name="field_description">Description</string>
 
-    <string name="section_import">Import from web</string>
+    <string name="section_import">Import a recipe</string>
     <string name="section_ingredients">Ingredients</string>
     <string name="section_method">Method</string>
     <string name="section_from_recipes">FROM RECIPES</string>
@@ -485,4 +485,16 @@ Expected JSON shape:
     <string name="recipe_scan_waiting_body">We’re gathering the ingredients and instructions from your photo.</string>
     <string name="recipe_scan_waiting_hint">This can take a few minutes. Your photo and any edits are kept if you cancel.</string>
     <string name="recipe_scan_waiting_cancel">Cancel scan</string>
+    <string name="video_import_hint">Paste a recipe website or a YouTube, Instagram or TikTok link.</string>
+    <string name="video_import_ready">Imported from video</string>
+    <string name="video_change_source">Change source</string>
+    <string name="video_choose_recipe">Choose a recipe to edit</string>
+    <string name="video_choose_hint">Your choice replaces the recipe fields below. Nothing is saved yet.</string>
+    <string name="video_edit_before_save">The recipe is ready to edit. Check the fields below, then save.</string>
+    <string name="video_quantities_to_check">Amounts to check: %1$d</string>
+    <string name="video_quantity_unknown">Check this amount</string>
+    <string name="video_show_source">Show source details</string>
+    <string name="video_hide_source">Hide source details</string>
+    <string name="video_source_limit">Some details between the selected video frames may be missing. Check the ingredients and steps.</string>
+    <string name="video_caption_only">Extracted from the video description only.</string>
 </resources>

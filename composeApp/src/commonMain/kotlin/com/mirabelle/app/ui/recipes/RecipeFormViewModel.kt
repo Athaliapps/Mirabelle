@@ -87,9 +87,10 @@ class RecipeFormViewModel(
     private val testScope: CoroutineScope? = null,
     videoRepository: com.mirabelle.shared.repository.VideoImportRepository? = null,
 ) : ViewModel() {
-    internal val videoImport = VideoImportController(videoRepository, testScope ?: viewModelScope)
     private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
     val state: StateFlow<RecipeFormState> = _state.asStateFlow()
+    internal val videoImport =
+        VideoImportController(videoRepository, testScope ?: viewModelScope, ::applyVideoDraft)
 
     private val scope
         get() = testScope ?: viewModelScope
@@ -103,6 +104,7 @@ class RecipeFormViewModel(
 
     private fun edit(transform: (RecipeFormState) -> RecipeFormState) {
         if (_state.value.isSaving || saveCompleted || leftForm) return
+        videoImport.cancelPending()
         cancelPhotoScan()
         importJob?.cancel()
         hasUserEdits = true
@@ -140,6 +142,7 @@ class RecipeFormViewModel(
                 leftForm
         )
             return
+        videoImport.dismiss()
         if (current.isPhotoScanning && current.scanPhoto?.uploadKey == photo.uploadKey) return
         cancelPhotoScan()
         val requestRevision = ++revision
@@ -251,6 +254,7 @@ class RecipeFormViewModel(
     }
 
     fun reload() {
+        videoImport.dismiss()
         cancelPhotoScan()
         importJob?.cancel()
         leftForm = false
@@ -344,11 +348,18 @@ class RecipeFormViewModel(
                 sourceUrl = url,
                 ingredients =
                     draft.ingredients
-                        .map { i ->
+                        .mapIndexed { index, i ->
                             EditableIngredient(
-                                qty = i.qty?.toString().orEmpty(),
+                                qty = i.qty?.toString()?.removeSuffix(".0").orEmpty(),
                                 unit = i.unit,
                                 name = i.name,
+                                quantityNeedsReview = i.qty == null,
+                                sourceLine =
+                                    if (i.qty == null)
+                                        draft.evidence
+                                            .firstOrNull { e -> e.field == "ingredients.$index" }
+                                            ?.quote
+                                    else null,
                             )
                         }
                         .ifEmpty { listOf(EditableIngredient()) },
@@ -372,6 +383,7 @@ class RecipeFormViewModel(
         if (
             url.isBlank() ||
                 _state.value.isImporting ||
+                videoImport.state.value.busy ||
                 _state.value.isPhotoScanning ||
                 _state.value.isSaving ||
                 saveCompleted ||
@@ -379,9 +391,12 @@ class RecipeFormViewModel(
         )
             return
         if (com.mirabelle.shared.repository.VideoImportRepository.isVideoUrl(url)) {
+            cancelPhotoScan()
+            importJob?.cancel()
             videoImport.start(url)
             return
         }
+        videoImport.dismiss()
         val requestRevision = ++revision
         hasUserEdits = true
         _state.update { it.copy(isImporting = true) }
@@ -527,6 +542,7 @@ class RecipeFormViewModel(
         val current = _state.value
         if (
             current.isSaving ||
+                videoImport.state.value.busy ||
                 current.isLoading ||
                 current.isPhotoScanning ||
                 current.isImporting ||

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +72,7 @@ import com.mirabelle.app.theme.BorderRule
 import com.mirabelle.app.theme.CardBackground
 import com.mirabelle.app.theme.CreamBackground
 import com.mirabelle.app.theme.InkPrimary
+import com.mirabelle.app.theme.InkSecondary
 import com.mirabelle.app.theme.InkTertiary
 import com.mirabelle.app.theme.WineRed
 import com.mirabelle.app.ui.components.EditorialFormSection
@@ -84,6 +86,7 @@ import com.mirabelle.app.ui.forms.EditorialTextField
 import com.mirabelle.app.ui.forms.FormError
 import com.mirabelle.app.ui.forms.ImageRemoveOverlayButton
 import com.mirabelle.app.ui.forms.IngredientEditorRow
+import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.app.ui.forms.rememberFormViewModelKey
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.action_cancel
@@ -108,7 +111,6 @@ import mirabelle.composeapp.generated.resources.recipe_delete_title
 import mirabelle.composeapp.generated.resources.recipe_detail_cooking_steps
 import mirabelle.composeapp.generated.resources.recipe_form_information
 import mirabelle.composeapp.generated.resources.recipe_importing
-import mirabelle.composeapp.generated.resources.recipe_scan_quantity_review
 import mirabelle.composeapp.generated.resources.recipe_scan_unquantified
 import mirabelle.composeapp.generated.resources.recipe_step_image_delete_body
 import mirabelle.composeapp.generated.resources.recipe_step_image_delete_title
@@ -120,6 +122,10 @@ import mirabelle.composeapp.generated.resources.section_step_images
 import mirabelle.composeapp.generated.resources.sort_rating
 import mirabelle.composeapp.generated.resources.title_edit_recipe
 import mirabelle.composeapp.generated.resources.title_new_recipe
+import mirabelle.composeapp.generated.resources.video_change_source
+import mirabelle.composeapp.generated.resources.video_import_hint
+import mirabelle.composeapp.generated.resources.video_import_ready
+import mirabelle.composeapp.generated.resources.video_quantity_unknown
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -130,6 +136,7 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
     val viewModel: RecipeFormViewModel =
         koinViewModel(key = viewModelKey, parameters = { parametersOf(recipeId) })
     val state by viewModel.state.collectAsState()
+    val videoState by viewModel.videoImport.state.collectAsState()
     val languageCode = LanguageState.current.code
 
     LaunchedEffect(recipeId) { viewModel.reload() }
@@ -146,7 +153,7 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
             ),
         isEditing = isEditing,
         isLoading = state.isLoading,
-        isSaving = state.isSaving,
+        isSaving = state.isSaving || videoState.busy,
         saved = state.saved,
         deleted = state.deleted,
         error = state.error,
@@ -181,14 +188,20 @@ private fun RecipeFormContent(
     compact: Boolean,
     languageCode: String,
 ) {
+    val videoState by viewModel.videoImport.state.collectAsState()
+    val videoApplied = videoState.review && videoState.selectedRecipeIndex != null
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 18.dp),
     ) {
         if (!isEditing) {
-            RecipeScanControls(state, viewModel, languageCode)
-            ImportFromUrlEditor(state = state, viewModel = viewModel, compact = compact)
-            VideoImportPanel(viewModel, state.importUrl, languageCode)
+            if (!videoApplied) RecipeScanControls(state, viewModel, languageCode)
+            ImportFromUrlEditor(
+                state = state,
+                viewModel = viewModel,
+                compact = compact,
+                languageCode = languageCode,
+            )
         }
 
         HeroPhotoEditor(
@@ -196,6 +209,7 @@ private fun RecipeFormContent(
             compact = compact,
             onPicked = viewModel::updateImage,
             onRemove = viewModel::removeImage,
+            hidePlaceholder = videoApplied,
         )
 
         RecipeInformationSection(state = state, viewModel = viewModel, compact = compact)
@@ -220,6 +234,7 @@ private fun HeroPhotoEditor(
     compact: Boolean,
     onPicked: (PickedImage) -> Unit,
     onRemove: () -> Unit,
+    hidePlaceholder: Boolean = false,
 ) {
     val picker = rememberImagePickerLauncher(onImagePicked = onPicked)
     var showUrlDialog by remember { mutableStateOf(false) }
@@ -260,6 +275,15 @@ private fun HeroPhotoEditor(
                 onClick = onRemove,
             )
         }
+    }
+    if (hidePlaceholder && image == null) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            actions()
+        }
+        return
     }
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
@@ -390,44 +414,88 @@ private fun ImportFromUrlEditor(
     state: RecipeFormState,
     viewModel: RecipeFormViewModel,
     compact: Boolean,
+    languageCode: String,
 ) {
-    EditorialFormSection(title = stringResource(Res.string.section_import), compact = compact) {
-        if (compact) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EditorialTextField(
-                    value = state.importUrl,
-                    onChange = viewModel::updateImportUrl,
-                    label = stringResource(Res.string.field_import_url),
-                    enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
-                )
-                ImportButton(state = state, onClick = viewModel::importFromUrl)
+    val videoState by viewModel.videoImport.state.collectAsState()
+    val imported = videoState.review && videoState.selectedRecipeIndex != null
+    var changingSource by remember(videoState.job?.id) { mutableStateOf(false) }
+    EditorialFormSection(
+        title =
+            stringResource(
+                if (imported) Res.string.video_import_ready else Res.string.section_import
+            ),
+        compact = compact,
+        action =
+            if (imported && !compact)
+                ({
+                    PhotoActionChip(
+                        label = stringResource(Res.string.video_change_source),
+                        icon = Icons.Outlined.Link,
+                        onClick = { changingSource = !changingSource },
+                    )
+                })
+            else null,
+    ) {
+        if (!imported || changingSource) {
+            Text(
+                stringResource(Res.string.video_import_hint),
+                color = InkSecondary,
+                fontSize = 13.sp,
+            )
+            if (compact) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EditorialTextField(
+                        value = state.importUrl,
+                        onChange = viewModel::updateImportUrl,
+                        label = stringResource(Res.string.field_import_url),
+                        enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
+                    )
+                    ImportButton(
+                        state = state,
+                        onClick = viewModel::importFromUrl,
+                        videoBusy = videoState.busy,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    EditorialTextField(
+                        value = state.importUrl,
+                        onChange = viewModel::updateImportUrl,
+                        label = stringResource(Res.string.field_import_url),
+                        enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ImportButton(
+                        state = state,
+                        onClick = viewModel::importFromUrl,
+                        videoBusy = videoState.busy,
+                    )
+                }
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                EditorialTextField(
-                    value = state.importUrl,
-                    onChange = viewModel::updateImportUrl,
-                    label = stringResource(Res.string.field_import_url),
-                    enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
-                    modifier = Modifier.weight(1f),
-                )
-                ImportButton(state = state, onClick = viewModel::importFromUrl)
-            }
+        }
+        VideoImportPanel(viewModel, state.importUrl, languageCode)
+        if (imported && compact) {
+            PhotoActionChip(
+                label = stringResource(Res.string.video_change_source),
+                icon = Icons.Outlined.Link,
+                onClick = { changingSource = !changingSource },
+            )
         }
     }
 }
 
 @Composable
-private fun ImportButton(state: RecipeFormState, onClick: () -> Unit) {
+private fun ImportButton(state: RecipeFormState, onClick: () -> Unit, videoBusy: Boolean = false) {
     Button(
         onClick = onClick,
         enabled =
             state.importUrl.isNotBlank() &&
                 !state.isImporting &&
+                !videoBusy &&
                 !state.isPhotoScanning &&
                 !state.isSaving,
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
@@ -435,7 +503,8 @@ private fun ImportButton(state: RecipeFormState, onClick: () -> Unit) {
     ) {
         Text(
             stringResource(
-                if (state.isImporting) Res.string.recipe_importing else Res.string.action_import
+                if (state.isImporting || videoBusy) Res.string.recipe_importing
+                else Res.string.action_import
             ),
             color = Color.White,
             fontWeight = FontWeight.Bold,
@@ -546,21 +615,19 @@ private fun IngredientsEditor(
             IngredientEditorRow(
                 ingredient = ingredient.toEditableFields(),
                 compact = compact,
+                quantityError =
+                    if (ingredient.quantityNeedsReview)
+                        stringResource(Res.string.video_quantity_unknown)
+                    else null,
                 onChange = { fields ->
                     viewModel.updateIngredient(index, fields.toRecipeIngredient())
                 },
                 onRemove = { viewModel.removeIngredient(index) },
             )
-            ingredient.sourceLine?.let {
-                Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-            }
+            ingredient.sourceLine?.let { Text(it, color = InkSecondary, fontSize = 12.sp) }
             if (ingredient.quantityNeedsReview) {
-                Text(
-                    stringResource(Res.string.recipe_scan_quantity_review),
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.error,
-                )
                 TextButton(onClick = { viewModel.acceptUnquantifiedIngredient(index) }) {
-                    Text(stringResource(Res.string.recipe_scan_unquantified))
+                    Text(stringResource(Res.string.recipe_scan_unquantified), color = Accent)
                 }
             }
         }

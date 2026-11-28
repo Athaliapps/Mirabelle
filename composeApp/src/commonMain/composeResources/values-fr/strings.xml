@@ -419,4 +419,18 @@ Forme JSON attendue :
     <string name="recipe_scan_waiting_body">Nous récupérons les ingrédients et les instructions à partir de votre photo.</string>
     <string name="recipe_scan_waiting_hint">Cela peut prendre quelques minutes. Votre photo et vos modifications sont conservées si vous annulez.</string>
     <string name="recipe_scan_waiting_cancel">Annuler le scan</string>
+    <string name="video_import_hint">Collez le lien d’un site de recettes ou d’une vidéo YouTube, Instagram ou TikTok.</string>
+    <string name="video_import_ready">Recette importée de la vidéo</string>
+    <string name="video_change_source">Changer la source</string>
+    <string name="video_choose_recipe">Choisissez une recette à modifier</string>
+    <string name="video_choose_hint">Votre choix remplace les champs ci-dessous. Rien n’est encore enregistré.</string>
+    <string name="video_edit_before_save">La recette est prête à modifier. Vérifiez les champs ci-dessous avant d’enregistrer.</string>
+    <string name="video_quantities_to_check">Quantités à vérifier : %1$d</string>
+    <string name="video_quantity_unknown">Quantité à vérifier</string>
+    <string name="video_show_source">Voir les détails de la source</string>
+    <string name="video_hide_source">Masquer les détails de la source</string>
+    <string name="video_source_limit">Certains détails entre les images sélectionnées peuvent manquer. Vérifiez les ingrédients et les étapes.</string>
+    <string name="field_import_url">Lien de la recette ou de la vidéo</string>
+    <string name="section_import">Importer une recette</string>
+    <string name="video_caption_only">Recette extraite de la description uniquement.</string>
 </resources>

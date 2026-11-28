@@ -1,122 +1,240 @@
 package com.mirabelle.app.ui.recipes
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RestaurantMenu
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mirabelle.app.theme.*
 import com.mirabelle.app.ui.forms.EditorialTextField
+import com.mirabelle.app.ui.forms.PhotoActionChip
+import com.mirabelle.shared.dto.VideoImportJobDto
+import com.mirabelle.shared.dto.VideoRecipeDraftDto
 import com.mirabelle.shared.repository.VideoImportRepository
+import mirabelle.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: String) {
     val controller = vm.videoImport
     val state by controller.state.collectAsState()
+    val form by vm.state.collectAsState()
     LaunchedEffect(language) { controller.language = language }
     if (!VideoImportRepository.isVideoUrl(url)) return
     val fr = language == "fr"
     fun label(en: String, french: String) = if (fr) french else en
-    val limitation =
-        label(
-            "Uses the description, speech, and selected video frames. Some details between frames may be missed.",
-            "Utilise la description, la parole et des images sélectionnées de la vidéo. Certains détails entre les images peuvent manquer.",
+    if (state.enabled == false) {
+        Text(
+            label(
+                "Video import is not configured on this server.",
+                "L’import vidéo n’est pas configuré sur ce serveur.",
+            ),
+            color = InkSecondary,
+            fontSize = 13.sp,
         )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(limitation)
-        if (state.enabled == false)
-            Text(
-                label(
-                    "Video import is not configured on this server.",
-                    "L’import vidéo n’est pas configuré sur ce serveur.",
-                )
-            )
-        if (state.busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(
-                when (state.job?.stage) {
-                    "transcribing" -> label("Transcribing…", "Transcription…")
-                    "extracting" -> label("Extracting recipe…", "Extraction de la recette…")
-                    else -> label("Fetching source…", "Récupération de la source…")
-                }
-            )
-        }
-        if (state.error != null) {
-            Text(videoError(state.error!!, fr), color = MaterialTheme.colorScheme.error)
-            EditorialTextField(
-                value = state.pastedText,
-                onChange = controller::text,
-                label = label("Paste recipe text as a fallback", "Coller le texte de la recette"),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(onClick = { controller.start(url) }, enabled = !state.busy) {
-                Text(
-                    label("Try again / extract pasted text", "Réessayer / extraire le texte collé")
+    }
+    if (state.busy) VideoImportProgress(state, controller::cancelPending, fr)
+    state.error?.let {
+        VideoImportRetry(it, state.pastedText, controller::text, { controller.start(url) }, fr)
+    }
+    val job = state.job ?: return
+    val result = job.result ?: return
+    if (!state.review) return
+    VideoRecipeChoice(result.recipes, state.selectedRecipeIndex, controller::selectRecipe)
+    val selected = result.recipes.getOrNull(state.selectedRecipeIndex ?: -1) ?: return
+    VideoImportSummary(form.ingredients.count { it.quantityNeedsReview })
+    VideoSourceDetails(
+        job,
+        selected,
+        state.selectedRecipeIndex,
+        result.warnings + selected.warnings,
+        url,
+        fr,
+    )
+}
+
+@Composable
+private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit, fr: Boolean) {
+    fun label(en: String, french: String) = if (fr) french else en
+    LinearProgressIndicator(
+        modifier = Modifier.fillMaxWidth(),
+        color = Accent,
+        trackColor = AccentLight,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            when (state.job?.stage) {
+                "transcribing" -> label("Transcribing…", "Transcription…")
+                "extracting" -> label("Extracting recipe…", "Extraction de la recette…")
+                else -> label("Fetching source…", "Récupération de la source…")
+            },
+            modifier = Modifier.weight(1f),
+            color = InkPrimary,
+            fontWeight = FontWeight.Medium,
+        )
+        PhotoActionChip(
+            label = stringResource(Res.string.action_cancel),
+            icon = Icons.Filled.Close,
+            onClick = onCancel,
+        )
+    }
+}
+
+@Composable
+private fun VideoImportRetry(
+    error: String,
+    text: String,
+    onText: (String) -> Unit,
+    onRetry: () -> Unit,
+    fr: Boolean,
+) {
+    fun label(en: String, french: String) = if (fr) french else en
+    Text(videoError(error, fr), color = WineRed, fontSize = 13.sp)
+    EditorialTextField(
+        value = text,
+        onChange = onText,
+        label = label("Paste recipe text as a fallback", "Coller le texte de la recette"),
+        minLines = 3,
+    )
+    PhotoActionChip(
+        label = label("Extract pasted text / retry", "Extraire le texte collé / réessayer"),
+        icon = Icons.Outlined.Refresh,
+        accent = true,
+        maxLines = 2,
+        onClick = onRetry,
+    )
+}
+
+@Composable
+private fun VideoRecipeChoice(
+    recipes: List<VideoRecipeDraftDto>,
+    selectedIndex: Int?,
+    onSelect: (Int) -> Unit,
+) {
+    if (recipes.size > 1) {
+        Text(
+            stringResource(Res.string.video_choose_recipe),
+            color = InkPrimary,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(stringResource(Res.string.video_choose_hint), color = InkSecondary, fontSize = 13.sp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            recipes.forEachIndexed { index, recipe ->
+                PhotoActionChip(
+                    label = recipe.name,
+                    maxLines = 3,
+                    icon =
+                        if (index == selectedIndex) Icons.Outlined.CheckCircle
+                        else Icons.Outlined.RestaurantMenu,
+                    accent = index == selectedIndex,
+                    onClick = { onSelect(index) },
                 )
             }
         }
     }
-    val job = state.job
-    if (state.review && job?.result != null) {
-        AlertDialog(
-            onDismissRequest = controller::dismiss,
-            title = { Text(label("Review extracted recipes", "Vérifier les recettes extraites")) },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(limitation)
-                    Text(
-                        listOfNotNull(job.source?.title, job.source?.author)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" — ")
-                    )
-                    Text(
-                        label(
-                            "Applying a draft replaces recipe fields in this form. Review and edit it before saving.",
-                            "Appliquer un brouillon remplace les champs de ce formulaire. Vérifiez-le avant d’enregistrer.",
-                        )
-                    )
-                    job.result!!.recipes.forEach { recipe ->
-                        Text(recipe.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            recipe.ingredients.joinToString("\n") {
-                                "${it.qty ?: "?"} ${it.unit} ${it.name}"
-                            }
-                        )
-                        Text(
-                            recipe.steps
-                                .mapIndexed { i, step -> "${i+1}. $step" }
-                                .joinToString("\n")
-                        )
-                        (job.result!!.warnings + recipe.warnings).forEach {
-                            Text(videoWarning(it, fr))
-                        }
-                        recipe.evidence.forEach { e ->
-                            Text(
-                                "${e.offsetMs?.let { "${it / 1000}s · " }.orEmpty()}${e.quote}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                vm.applyVideoDraft(recipe, job.source?.url ?: url)
-                                controller.dismiss()
-                            }
-                        ) {
-                            Text(label("Use this recipe", "Utiliser cette recette"))
-                        }
-                        HorizontalDivider()
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = controller::dismiss) { Text(label("Cancel", "Annuler")) }
-            },
+}
+
+@Composable
+private fun VideoImportSummary(missing: Int) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.CheckCircle,
+            contentDescription = null,
+            tint = Accent,
+            modifier = Modifier.size(24.dp),
         )
+        Text(
+            stringResource(Res.string.video_edit_before_save),
+            color = InkPrimary,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+        )
+    }
+    if (missing > 0) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = WineRed,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                stringResource(Res.string.video_quantities_to_check, missing),
+                color = WineRed,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoSourceDetails(
+    job: VideoImportJobDto,
+    selected: VideoRecipeDraftDto,
+    selectedIndex: Int?,
+    warnings: List<String>,
+    url: String,
+    fr: Boolean,
+) {
+    Text(
+        listOfNotNull(job.source?.title, job.source?.author)
+            .filter(String::isNotBlank)
+            .joinToString(" · ")
+            .ifBlank { url },
+        color = InkSecondary,
+        fontSize = 12.sp,
+    )
+    if ("description_only" in warnings) {
+        Text(stringResource(Res.string.video_caption_only), color = InkSecondary, fontSize = 12.sp)
+    }
+    var expanded by remember(job.id, selectedIndex) { mutableStateOf(false) }
+    PhotoActionChip(
+        label =
+            stringResource(
+                if (expanded) Res.string.video_hide_source else Res.string.video_show_source
+            ),
+        icon = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+        onClick = { expanded = !expanded },
+    )
+    if (expanded) {
+        HorizontalDivider(color = BorderRule)
+        Text(stringResource(Res.string.video_source_limit), color = InkSecondary, fontSize = 13.sp)
+        warnings.distinct().forEach {
+            Text(videoWarning(it, fr), color = InkSecondary, fontSize = 13.sp)
+        }
+        selected.evidence
+            .distinctBy { it.offsetMs to it.quote }
+            .forEach { evidence ->
+                Text(
+                    "${evidence.offsetMs?.let { "${it / 1000}s · " }.orEmpty()}${evidence.quote}",
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                )
+            }
     }
 }
 

@@ -33,6 +33,7 @@ fun IngredientEditorRow(
     compact: Boolean,
     onChange: (EditableIngredientFields) -> Unit,
     onRemove: () -> Unit,
+    quantityError: String? = null,
 ) {
     if (compact) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -42,6 +43,7 @@ fun IngredientEditorRow(
                 verticalAlignment = Alignment.Top,
             ) {
                 IngredientQtyField(
+                    errorText = quantityError,
                     ingredient = ingredient,
                     onChange = onChange,
                     modifier = Modifier.weight(1f),
@@ -65,6 +67,7 @@ fun IngredientEditorRow(
                 modifier = Modifier.weight(1.7f),
             )
             IngredientQtyField(
+                errorText = quantityError,
                 ingredient = ingredient,
                 onChange = onChange,
                 modifier = Modifier.weight(0.7f),
@@ -98,6 +101,7 @@ private fun IngredientQtyField(
     ingredient: EditableIngredientFields,
     onChange: (EditableIngredientFields) -> Unit,
     modifier: Modifier = Modifier,
+    errorText: String? = null,
 ) {
     EditorialTextField(
         value = ingredient.qty,
@@ -105,6 +109,7 @@ private fun IngredientQtyField(
         label = stringResource(Res.string.field_qty),
         modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        errorText = errorText,
     )
 }
 

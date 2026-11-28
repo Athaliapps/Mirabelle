@@ -22,7 +22,7 @@ class RecipePhotoScanViewModelTest {
             confidence = 0.95,
         )
 
-    private class Fixture : RecipeRepository {
+    internal class Fixture : RecipeRepository {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var response = CompletableDeferred<RecipePhotoRecognitionResponseDto>()
         var urlResult = CompletableDeferred<RecipeMutationDto>()
@@ -32,6 +32,7 @@ class RecipePhotoScanViewModelTest {
         var failSave = false
         var saved: RecipeMutationDto? = null
         var uploads = emptyList<ImageUploadDto>()
+        var videoResponse = CompletableDeferred<VideoImportJobDto>()
         val vm =
             RecipeFormViewModel(
                 null,
@@ -43,6 +44,19 @@ class RecipePhotoScanViewModelTest {
                 EnrichRecipeWinePairingNotesUseCase(this),
                 RecognizeRecipePhotoUseCase(this),
                 scope,
+                videoRepository =
+                    object : com.mirabelle.shared.repository.VideoImportRepository {
+                        override suspend fun capabilities() = VideoImportCapabilitiesDto(true)
+
+                        override suspend fun create(
+                            input: VideoImportRequestDto
+                        ): VideoImportJobDto {
+                            val pending = videoResponse
+                            return withContext(NonCancellable) { pending.await() }
+                        }
+
+                        override suspend fun get(id: String): VideoImportJobDto = error("unused")
+                    },
             )
 
         override suspend fun recognizeRecipePhoto(

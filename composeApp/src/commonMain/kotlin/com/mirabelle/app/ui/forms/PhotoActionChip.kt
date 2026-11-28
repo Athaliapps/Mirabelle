@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mirabelle.app.theme.Accent
 import com.mirabelle.app.theme.BorderRule
@@ -24,6 +25,7 @@ internal fun PhotoActionChip(
     accent: Boolean = false,
     enabled: Boolean = true,
     loading: Boolean = false,
+    maxLines: Int = 1,
 ) {
     Surface(
         modifier = Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(22.dp)),
@@ -54,7 +56,8 @@ internal fun PhotoActionChip(
                 label,
                 color = if (accent) Color.White else InkPrimary,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = maxLines,
+                overflow = if (maxLines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
         }
     }

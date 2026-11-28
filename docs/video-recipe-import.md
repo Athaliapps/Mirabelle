@@ -5,6 +5,13 @@ Public YouTube videos/Shorts, TikTok videos and Instagram Reels are accepted. An
 in its original language and reads at most 12 evenly spaced frames. The existing managed AI gateway
 extracts recipe drafts into the requested app language. Nothing is saved without review.
 
+A single result fills the existing recipe editor directly. The user can change every field before
+using the normal Save action. Several results get an inline recipe choice on the same page. Source
+details start closed, and repeated source quotes are shown once. Unknown quantities are marked at
+their fields. They must be corrected or explicitly kept without a fixed quantity before saving.
+Editing the form or leaving it stops local import polling. A late response or error cannot replace
+newer edits. The server can still finish a submitted job; a retry reuses the request where possible.
+
 Ingredient quantities and units must occur together in a valid source quote. Equivalent spellings
 are accepted without converting amounts. Unsupported amounts are cleared and shown with a warning.
 The time field accepts cited minutes; an hour or second value is not treated as minutes.

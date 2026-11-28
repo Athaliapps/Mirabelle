@@ -432,6 +432,55 @@ class RecipePhotoScanViewModelTest {
     }
 
     @Test
+    fun selectingPhotosIgnoresLateVideoResultsAndErrors() {
+        for (fail in listOf(false, true)) {
+            val f = Fixture()
+            try {
+                f.vm.updateImportUrl("https://youtu.be/abcdefghijk")
+                f.vm.importFromUrl()
+                val selection = assertNotNull(f.vm.beginScanPhotoSelection())
+                if (fail) f.videoResponse.completeExceptionally(IllegalStateException("offline"))
+                else
+                    f.videoResponse.complete(
+                        VideoImportJobDto(
+                            "video",
+                            "ready",
+                            result = VideoExtractionDto(listOf(VideoRecipeDraftDto("Old"))),
+                        )
+                    )
+                f.vm.addScanPhotos(selection, listOf(photo, photo.copy(uploadKey = "second")))
+                assertEquals(2, f.vm.state.value.scanPhotos.size)
+                assertFalse(f.vm.videoImport.state.value.busy)
+                assertNull(f.vm.videoImport.state.value.error)
+                assertEquals("", f.vm.state.value.name)
+                assertEquals(0, f.writes)
+            } finally {
+                f.scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun startingVideoIgnoresLatePhotoResultsAndErrors() {
+        for (fail in listOf(false, true)) {
+            val f = Fixture()
+            try {
+                f.vm.prepareAndScan(photo, "en")
+                f.vm.updateImportUrl("https://youtu.be/abcdefghijk")
+                f.vm.importFromUrl()
+                if (fail) f.response.completeExceptionally(IllegalStateException("offline"))
+                else f.response.complete(facts)
+                assertTrue(f.vm.videoImport.state.value.busy)
+                assertNull(f.vm.state.value.photoScanError)
+                assertEquals("", f.vm.state.value.name)
+                assertEquals(0, f.writes)
+            } finally {
+                f.scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun importsCannotOverlapAndLateUrlResultCannotOverwriteEdits() {
         val f = Fixture()
         f.vm.updateImportUrl("https://example.com/recipe")

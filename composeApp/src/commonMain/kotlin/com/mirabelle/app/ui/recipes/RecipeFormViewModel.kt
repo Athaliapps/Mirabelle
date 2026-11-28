@@ -11,8 +11,10 @@ import com.mirabelle.shared.dto.RecipeMutationDto
 import com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto
 import com.mirabelle.shared.dto.RecipePhotoValidationError
 import com.mirabelle.shared.dto.RecipeStepMutationDto
+import com.mirabelle.shared.dto.VideoRecipeDraftDto
 import com.mirabelle.shared.dto.recipePhotoValidationError
 import com.mirabelle.shared.repository.RecipeInUseException
+import com.mirabelle.shared.repository.VideoImportRepository
 import com.mirabelle.shared.usecase.CreateRecipeUseCase
 import com.mirabelle.shared.usecase.DeleteRecipeUseCase
 import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
@@ -68,14 +70,23 @@ data class RecipeFormState(
     val error: UiText? = null,
 )
 
+enum class QuantityReview {
+    Optional,
+    Required,
+    Measured,
+}
+
 data class EditableIngredient(
     val sourceLine: String? = null,
-    val quantityNeedsReview: Boolean = false,
+    val quantityReview: QuantityReview = QuantityReview.Optional,
     val ingredientId: String? = null,
     val qty: String = "",
     val unit: String = "",
     val name: String = "",
-)
+) {
+    val quantityNeedsReview: Boolean
+        get() = quantityReview == QuantityReview.Required
+}
 
 data class EditableStep(val text: String = "", val images: List<EditableImage> = emptyList())
 
@@ -97,7 +108,7 @@ class RecipeFormViewModel(
     private val enrichWinePairingNotes: EnrichRecipeWinePairingNotesUseCase,
     private val recognizeRecipePhoto: RecognizeRecipePhotoUseCase,
     private val testScope: CoroutineScope? = null,
-    videoRepository: com.mirabelle.shared.repository.VideoImportRepository? = null,
+    videoRepository: VideoImportRepository? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
     val state: StateFlow<RecipeFormState> = _state.asStateFlow()
@@ -152,7 +163,7 @@ class RecipeFormViewModel(
     fun leaveForm() {
         leftForm = true
         cancelPhotoScan()
-        videoImport.dismiss()
+        videoImport.resetSource()
         importJob?.cancel()
         _state.update { it.copy(scanPhotos = emptyList(), isImporting = false) }
     }
@@ -169,6 +180,7 @@ class RecipeFormViewModel(
 
     fun beginScanPhotoSelection(): Long? {
         if (!canChangeScanPhotos() || _state.value.isPhotoScanning) return null
+        videoImport.dismiss()
         return ++photoSelectionRevision
     }
 
@@ -224,6 +236,7 @@ class RecipeFormViewModel(
     }
 
     private fun updateScanPhotos(photos: List<PickedImage>) {
+        videoImport.dismiss()
         cancelPhotoScan()
         _state.update {
             it.copy(
@@ -350,7 +363,9 @@ class RecipeFormViewModel(
                             .map {
                                 EditableIngredient(
                                     sourceLine = it.rawLine,
-                                    quantityNeedsReview = !it.isComplete(),
+                                    quantityReview =
+                                        if (it.isComplete()) QuantityReview.Optional
+                                        else QuantityReview.Required,
                                     name = it.name ?: it.rawLine,
                                     qty = it.qty?.toString().orEmpty(),
                                     unit = it.unit.orEmpty(),
@@ -377,7 +392,8 @@ class RecipeFormViewModel(
             it.copy(
                 ingredients =
                     it.ingredients.mapIndexed { i, ingredient ->
-                        if (i == index) ingredient.copy(qty = "", quantityNeedsReview = false)
+                        if (i == index)
+                            ingredient.copy(qty = "", quantityReview = QuantityReview.Optional)
                         else ingredient
                     }
             )
@@ -385,7 +401,7 @@ class RecipeFormViewModel(
     }
 
     fun reload() {
-        videoImport.dismiss()
+        videoImport.resetSource()
         cancelPhotoScan()
         importJob?.cancel()
         leftForm = false
@@ -471,7 +487,7 @@ class RecipeFormViewModel(
         }
     }
 
-    internal fun applyVideoDraft(draft: com.mirabelle.shared.dto.VideoRecipeDraftDto, url: String) {
+    internal fun applyVideoDraft(draft: VideoRecipeDraftDto, url: String) {
         edit {
             it.copy(
                 name = draft.name,
@@ -485,13 +501,11 @@ class RecipeFormViewModel(
                                 qty = i.qty?.toString()?.removeSuffix(".0").orEmpty(),
                                 unit = i.unit,
                                 name = i.name,
-                                quantityNeedsReview = i.qty == null,
+                                quantityReview =
+                                    if (i.qty == null) QuantityReview.Required
+                                    else QuantityReview.Measured,
                                 sourceLine =
-                                    if (i.qty == null)
-                                        draft.evidence
-                                            .firstOrNull { e -> e.field == "ingredients.$index" }
-                                            ?.quote
-                                    else null,
+                                    if (i.qty == null) draft.ingredientSourceLine(index) else null,
                             )
                         }
                         .ifEmpty { listOf(EditableIngredient()) },
@@ -508,7 +522,17 @@ class RecipeFormViewModel(
         }
     }
 
-    fun updateImportUrl(value: String) = edit { it.copy(importUrl = value) }
+    private fun VideoRecipeDraftDto.ingredientSourceLine(index: Int): String? {
+        val field = "ingredients.$index"
+        return listOf(field, "$field.qty", "$field.name").firstNotNullOfOrNull { key ->
+            evidence.firstOrNull { it.field == key }?.quote
+        }
+    }
+
+    fun updateImportUrl(value: String) = edit {
+        if (value.trim() != it.importUrl.trim()) videoImport.resetSource()
+        it.copy(importUrl = value, error = null)
+    }
 
     fun importFromUrl() {
         val url = _state.value.importUrl.trim()
@@ -523,7 +547,7 @@ class RecipeFormViewModel(
         )
             return
         cancelPhotoScan()
-        if (com.mirabelle.shared.repository.VideoImportRepository.isVideoUrl(url)) {
+        if (VideoImportRepository.isVideoUrl(url)) {
             importJob?.cancel()
             videoImport.start(url)
             return
@@ -600,11 +624,15 @@ class RecipeFormViewModel(
                         if (i == index)
                             ingredient.copy(
                                 sourceLine = current.sourceLine,
-                                quantityNeedsReview =
-                                    current.quantityNeedsReview &&
-                                        !(ingredient.qty.toDoubleOrNull()?.let {
+                                quantityReview =
+                                    when {
+                                        current.quantityReview == QuantityReview.Optional ->
+                                            QuantityReview.Optional
+                                        ingredient.qty.toDoubleOrNull()?.let {
                                             it.isFinite() && it > 0
-                                        } ?: false),
+                                        } == true -> QuantityReview.Measured
+                                        else -> QuantityReview.Required
+                                    },
                             )
                         else current
                     }

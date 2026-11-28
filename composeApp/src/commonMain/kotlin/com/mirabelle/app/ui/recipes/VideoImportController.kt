@@ -69,7 +69,12 @@ internal class VideoImportController(
 
     fun dismiss() {
         cancelPending()
-        state.update { it.copy(review = false) }
+        state.update { it.copy(review = false, selectedRecipeIndex = null, error = null) }
+    }
+
+    fun resetSource() {
+        dismiss()
+        text("")
     }
 
     fun cancelPending() {
@@ -96,21 +101,18 @@ internal class VideoImportController(
     fun start(url: String) {
         if (state.value.busy) return
         val text = state.value.pastedText.takeIf { it.isNotBlank() }
-        if (
-            state.value.job?.stage == "ready" &&
-                lastRequest?.url == url &&
-                lastRequest?.pastedText == text
-        ) {
+        val previous =
+            lastRequest?.takeIf {
+                it.url == url && it.language == language && it.pastedText == text
+            }
+        if (state.value.job?.stage == "ready" && previous != null) {
             state.update { it.copy(review = true) }
             selectSingleRecipe()
             return
         }
         val request =
-            lastRequest?.takeIf {
-                it.url == url &&
-                    it.pastedText == text &&
-                    state.value.job?.stage !in setOf("ready", "failed")
-            } ?: VideoImportRequestDto(Uuid.random().toString(), url, language, text)
+            previous?.takeUnless { state.value.job?.stage == "failed" }
+                ?: VideoImportRequestDto(Uuid.random().toString(), url, language, text)
         lastRequest = request
         val generation = ++requestGeneration
         state.update {

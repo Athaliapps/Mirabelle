@@ -32,22 +32,15 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
     val form by vm.state.collectAsState()
     LaunchedEffect(language) { controller.language = language }
     if (!VideoImportRepository.isVideoUrl(url)) return
-    val fr = language == "fr"
-    fun label(en: String, french: String) = if (fr) french else en
-    if (state.enabled == false) {
+    if (state.enabled == false && state.error == null) {
         Text(
-            label(
-                "Video import is not configured on this server.",
-                "L’import vidéo n’est pas configuré sur ce serveur.",
-            ),
+            stringResource(Res.string.video_not_configured),
             color = InkSecondary,
             fontSize = 13.sp,
         )
     }
-    if (state.busy) VideoImportProgress(state, controller::cancelPending, fr)
-    state.error?.let {
-        VideoImportRetry(it, state.pastedText, controller::text, { controller.start(url) }, fr)
-    }
+    if (state.busy) VideoImportProgress(state, controller::cancelPending)
+    state.error?.let { VideoImportRetry(it, state.pastedText, controller::text, vm::importFromUrl) }
     val job = state.job ?: return
     val result = job.result ?: return
     if (!state.review) return
@@ -60,13 +53,11 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
         state.selectedRecipeIndex,
         result.warnings + selected.warnings,
         url,
-        fr,
     )
 }
 
 @Composable
-private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit, fr: Boolean) {
-    fun label(en: String, french: String) = if (fr) french else en
+private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit) {
     LinearProgressIndicator(
         modifier = Modifier.fillMaxWidth(),
         color = Accent,
@@ -78,11 +69,13 @@ private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            when (state.job?.stage) {
-                "transcribing" -> label("Transcribing…", "Transcription…")
-                "extracting" -> label("Extracting recipe…", "Extraction de la recette…")
-                else -> label("Fetching source…", "Récupération de la source…")
-            },
+            stringResource(
+                when (state.job?.stage) {
+                    "transcribing" -> Res.string.video_progress_transcribe
+                    "extracting" -> Res.string.video_progress_extract
+                    else -> Res.string.video_progress_fetch
+                }
+            ),
             modifier = Modifier.weight(1f),
             color = InkPrimary,
             fontWeight = FontWeight.Medium,
@@ -101,18 +94,16 @@ private fun VideoImportRetry(
     text: String,
     onText: (String) -> Unit,
     onRetry: () -> Unit,
-    fr: Boolean,
 ) {
-    fun label(en: String, french: String) = if (fr) french else en
-    Text(videoError(error, fr), color = WineRed, fontSize = 13.sp)
+    Text(stringResource(videoError(error)), color = WineRed, fontSize = 13.sp)
     EditorialTextField(
         value = text,
         onChange = onText,
-        label = label("Paste recipe text as a fallback", "Coller le texte de la recette"),
+        label = stringResource(Res.string.video_paste_text),
         minLines = 3,
     )
     PhotoActionChip(
-        label = label("Extract pasted text / retry", "Extraire le texte collé / réessayer"),
+        label = stringResource(Res.string.video_retry),
         icon = Icons.Outlined.Refresh,
         accent = true,
         maxLines = 2,
@@ -198,7 +189,6 @@ private fun VideoSourceDetails(
     selectedIndex: Int?,
     warnings: List<String>,
     url: String,
-    fr: Boolean,
 ) {
     Text(
         listOfNotNull(job.source?.title, job.source?.author)
@@ -223,9 +213,10 @@ private fun VideoSourceDetails(
     if (expanded) {
         HorizontalDivider(color = BorderRule)
         Text(stringResource(Res.string.video_source_limit), color = InkSecondary, fontSize = 13.sp)
-        warnings.distinct().forEach {
-            Text(videoWarning(it, fr), color = InkSecondary, fontSize = 13.sp)
-        }
+        warnings
+            .distinct()
+            .filterNot { it == "description_only" }
+            .forEach { Text(videoWarning(it), color = InkSecondary, fontSize = 13.sp) }
         selected.evidence
             .distinctBy { it.offsetMs to it.quote }
             .forEach { evidence ->
@@ -238,63 +229,38 @@ private fun VideoSourceDetails(
     }
 }
 
-private fun videoWarning(code: String, fr: Boolean): String =
+@Composable
+private fun videoWarning(code: String): String =
     when {
-        code == "description_only" ->
-            if (fr) "Recette extraite de la description. La vidéo n’a pas été analysée."
-            else "Recipe extracted from the description. The video was not analyzed."
-        code == "sampled_frames_only" ->
-            if (fr) "Seules des images sélectionnées ont été analysées : vérifiez les quantités."
-            else "Only selected frames were analyzed: check the quantities."
-        code == "text_and_speech_only" ->
-            if (fr) "Les détails visuels peuvent manquer." else "Visual details may be missing."
-        code == "missing_time" ->
-            if (fr) "Durée inconnue : à renseigner." else "Time unknown: please fill it in."
-        code == "missing_servings" ->
-            if (fr) "Nombre de portions inconnu : à renseigner."
-            else "Servings unknown: please fill them in."
+        code == "sampled_frames_only" -> stringResource(Res.string.video_warning_frames)
+        code == "text_and_speech_only" -> stringResource(Res.string.video_warning_speech)
+        code == "missing_time" -> stringResource(Res.string.video_warning_time)
+        code == "missing_servings" -> stringResource(Res.string.video_warning_servings)
         code.startsWith("missing_quantity:") ->
-            (if (fr) "Quantité inconnue : " else "Unknown quantity: ") + code.substringAfter(':')
+            stringResource(Res.string.video_warning_quantity, code.substringAfter(':').trim())
         code.startsWith("unsupported_measurement:") ->
-            (if (fr) "Quantité ou unité non confirmée : "
-            else "Amount or unit could not be verified: ") + code.substringAfter(':')
-        code.startsWith("unsupported_") ->
-            if (fr) "Un détail non confirmé par la source a été retiré."
-            else "A detail without source evidence was removed."
-        code == "incomplete_recipe" ->
-            if (fr) "Recette incomplète : vérifiez les ingrédients et les étapes."
-            else "Incomplete recipe: check ingredients and steps."
+            stringResource(Res.string.video_warning_measurement, code.substringAfter(':').trim())
+        code.startsWith("unsupported_") -> stringResource(Res.string.video_warning_unsupported)
+        code == "incomplete_recipe" -> stringResource(Res.string.video_warning_incomplete)
         else -> code
     }
 
-private fun videoError(code: String, fr: Boolean): String =
+private fun videoError(code: String) =
     when (code) {
-        "concurrency_limit" ->
-            if (fr) "Deux imports sont déjà en cours. Réessayez dans un instant."
-            else "Two imports are already running. Please try again shortly."
+        "concurrency_limit" -> Res.string.video_error_busy
         "quota_exhausted",
-        "video_budget_exhausted" ->
-            if (fr) "Le quota d’import est atteint." else "The import allowance has been reached."
-        "access_required" ->
-            if (fr) "Cette fonction nécessite un accès IA actif."
-            else "This feature requires active AI access."
-        "video_too_long" ->
-            if (fr) "La vidéo dépasse 20 minutes." else "The video exceeds 20 minutes."
-        "duration_unavailable" ->
-            if (fr) "Durée non vérifiable. Collez le texte de la recette."
-            else "Cannot verify the duration. Paste the recipe text instead."
+        "video_budget_exhausted" -> Res.string.video_error_quota
+        "access_required" -> Res.string.video_error_access
+        "video_too_long" -> Res.string.video_error_long
+        "duration_unavailable" -> Res.string.video_error_duration
         "insufficient_content",
         "transcript_unavailable",
-        "partial_transcript" ->
-            if (fr) "Contenu insuffisant. Collez le texte de la recette."
-            else "Not enough recipe content. Paste recipe text instead."
-        "video_unavailable" ->
-            if (fr) "Vidéo privée, supprimée ou inaccessible."
-            else "The video is private, deleted, or unavailable."
+        "partial_transcript" -> Res.string.video_error_content
+        "video_unavailable" -> Res.string.video_error_unavailable
         "not_configured",
-        "provider_not_configured" ->
-            if (fr) "L’import vidéo n’est pas configuré." else "Video import is not configured."
-        else ->
-            if (fr) "L’extraction n’a pas abouti. Réessayez ou collez le texte de la recette."
-            else "Extraction could not finish. Retry or paste recipe text."
+        "provider_not_configured" -> Res.string.video_not_configured
+        "connection_failed" -> Res.string.video_error_connection
+        "deadline_exceeded" -> Res.string.video_error_timeout
+        "source_too_large" -> Res.string.video_error_large
+        else -> Res.string.video_error_generic
     }

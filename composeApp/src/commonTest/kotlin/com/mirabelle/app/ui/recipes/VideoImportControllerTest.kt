@@ -96,6 +96,37 @@ class VideoImportControllerTest {
     }
 
     @Test
+    fun aNewLanguageGetsItsOwnDraftAndRequestId() {
+        val fixture = Fixture()
+        try {
+            val url = "https://youtu.be/abcdefghijk"
+            fixture.controller.start(url)
+            fixture.controller.language = "es"
+            fixture.controller.start(url)
+            assertEquals(listOf("en", "es"), fixture.requests.map { it.language })
+            assertEquals(2, fixture.requests.map { it.requestId }.distinct().size)
+        } finally {
+            fixture.scope.cancel()
+        }
+    }
+
+    @Test
+    fun reopeningTheSamePastedSourceReusesItsCompletedResult() {
+        val fixture = Fixture()
+        try {
+            val url = "https://youtu.be/abcdefghijk"
+            fixture.controller.text("Mix the flour and water.")
+            fixture.controller.start(url)
+            fixture.controller.dismiss()
+            fixture.controller.start(url)
+            assertTrue(fixture.controller.state.value.review)
+            assertEquals(1, fixture.calls)
+        } finally {
+            fixture.scope.cancel()
+        }
+    }
+
+    @Test
     fun retriesReuseIdAndPreserveActionableErrors() {
         val fixture = Fixture()
         try {

@@ -421,7 +421,6 @@ private fun ImportFromUrlEditor(
 ) {
     val videoState by viewModel.videoImport.state.collectAsState()
     val imported = videoState.review && videoState.selectedRecipeIndex != null
-    var changingSource by remember(videoState.job?.id) { mutableStateOf(false) }
     EditorialFormSection(
         title =
             stringResource(
@@ -434,12 +433,12 @@ private fun ImportFromUrlEditor(
                     PhotoActionChip(
                         label = stringResource(Res.string.video_change_source),
                         icon = Icons.Outlined.Link,
-                        onClick = { changingSource = !changingSource },
+                        onClick = viewModel.videoImport::dismiss,
                     )
                 })
             else null,
     ) {
-        if (!imported || changingSource) {
+        if (!imported) {
             Text(
                 stringResource(Res.string.video_import_hint),
                 color = InkSecondary,
@@ -451,7 +450,7 @@ private fun ImportFromUrlEditor(
                         value = state.importUrl,
                         onChange = viewModel::updateImportUrl,
                         label = stringResource(Res.string.field_import_url),
-                        enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
+                        enabled = !state.isPhotoScanning && !state.isSaving,
                     )
                     ImportButton(
                         state = state,
@@ -469,7 +468,7 @@ private fun ImportFromUrlEditor(
                         value = state.importUrl,
                         onChange = viewModel::updateImportUrl,
                         label = stringResource(Res.string.field_import_url),
-                        enabled = !state.isImporting && !state.isPhotoScanning && !state.isSaving,
+                        enabled = !state.isPhotoScanning && !state.isSaving,
                         modifier = Modifier.weight(1f),
                     )
                     ImportButton(
@@ -485,7 +484,7 @@ private fun ImportFromUrlEditor(
             PhotoActionChip(
                 label = stringResource(Res.string.video_change_source),
                 icon = Icons.Outlined.Link,
-                onClick = { changingSource = !changingSource },
+                onClick = viewModel.videoImport::dismiss,
             )
         }
     }

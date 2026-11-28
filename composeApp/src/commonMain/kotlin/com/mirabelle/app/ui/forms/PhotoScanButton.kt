@@ -63,12 +63,13 @@ fun PhotoScanButton(
 }
 
 @Composable
-private fun PhotoScanSourceDialog(
+internal fun PhotoScanSourceDialog(
     title: String,
     help: String,
     onDismiss: () -> Unit,
     onTakePhoto: () -> Unit,
     onChooseImage: () -> Unit,
+    chooseImageLabel: String = stringResource(Res.string.action_choose_image),
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -138,11 +139,7 @@ private fun PhotoScanSourceDialog(
                 ) {
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
                     Spacer(Modifier.width(10.dp))
-                    Text(
-                        stringResource(Res.string.action_choose_image),
-                        color = InkPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text(chooseImageLabel, color = InkPrimary, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(8.dp))
                 TextButton(

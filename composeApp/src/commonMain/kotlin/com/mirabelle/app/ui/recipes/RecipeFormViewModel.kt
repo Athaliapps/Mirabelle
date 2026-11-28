@@ -4,11 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mirabelle.app.i18n.UiText
 import com.mirabelle.app.images.EditableImage
+import com.mirabelle.app.images.ImageSelectionError
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.shared.dto.RecipeIngredientDto
 import com.mirabelle.shared.dto.RecipeMutationDto
 import com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto
+import com.mirabelle.shared.dto.RecipePhotoValidationError
 import com.mirabelle.shared.dto.RecipeStepMutationDto
+import com.mirabelle.shared.dto.recipePhotoValidationError
 import com.mirabelle.shared.repository.RecipeInUseException
 import com.mirabelle.shared.usecase.CreateRecipeUseCase
 import com.mirabelle.shared.usecase.DeleteRecipeUseCase
@@ -37,7 +40,8 @@ import mirabelle.composeapp.generated.resources.validation_enter_servings
 import mirabelle.composeapp.generated.resources.validation_name_required
 
 data class RecipeFormState(
-    val scanPhoto: PickedImage? = null,
+    val scanPhotos: List<PickedImage> = emptyList(),
+    val photoSelectionError: UiText? = null,
     val isPhotoScanning: Boolean = false,
     val photoScanError: UiText? = null,
     val photoScanMessage: UiText? = null,
@@ -75,6 +79,14 @@ data class EditableIngredient(
 
 data class EditableStep(val text: String = "", val images: List<EditableImage> = emptyList())
 
+private enum class RecipeScanField {
+    Name,
+    Time,
+    Servings,
+    Ingredients,
+    Steps,
+}
+
 class RecipeFormViewModel(
     private val recipeId: String?,
     private val getRecipeDetail: GetRecipeDetailUseCase,
@@ -96,9 +108,11 @@ class RecipeFormViewModel(
         get() = testScope ?: viewModelScope
 
     private var revision = 0L
+    private var photoSelectionRevision = 0L
     private var scanJob: Job? = null
     private var importJob: Job? = null
     private var hasUserEdits = false
+    private var photoOwnedFields = emptySet<RecipeScanField>()
     private var leftForm = false
     private var saveCompleted = false
 
@@ -108,10 +122,27 @@ class RecipeFormViewModel(
         cancelPhotoScan()
         importJob?.cancel()
         hasUserEdits = true
-        _state.update { transform(it).copy(isImporting = false) }
+        _state.update { current ->
+            val updated = transform(current)
+            photoOwnedFields =
+                photoOwnedFields
+                    .filter { field ->
+                        when (field) {
+                            RecipeScanField.Name -> current.name == updated.name
+                            RecipeScanField.Time -> current.time == updated.time
+                            RecipeScanField.Servings -> current.servings == updated.servings
+                            RecipeScanField.Ingredients ->
+                                current.ingredients == updated.ingredients
+                            RecipeScanField.Steps -> current.steps == updated.steps
+                        }
+                    }
+                    .toSet()
+            updated.copy(isImporting = false)
+        }
     }
 
     fun cancelPhotoScan() {
+        photoSelectionRevision++
         revision++
         scanJob?.cancel()
         scanJob = null
@@ -123,33 +154,114 @@ class RecipeFormViewModel(
         cancelPhotoScan()
         videoImport.dismiss()
         importJob?.cancel()
-        _state.update { it.copy(scanPhoto = null, isImporting = false) }
+        _state.update { it.copy(scanPhotos = emptyList(), isImporting = false) }
     }
 
-    fun removeScanPhoto() {
-        cancelPhotoScan()
-        _state.update { it.copy(scanPhoto = null) }
-    }
-
-    fun scanRecipePhoto(photo: PickedImage, language: String) {
+    private fun canChangeScanPhotos(): Boolean {
         val current = _state.value
-        if (
-            recipeId != null ||
-                current.isSaving ||
-                current.isLoading ||
-                current.isImporting ||
-                saveCompleted ||
-                leftForm
-        )
+        return recipeId == null &&
+            !current.isSaving &&
+            !current.isLoading &&
+            !current.isImporting &&
+            !saveCompleted &&
+            !leftForm
+    }
+
+    fun beginScanPhotoSelection(): Long? {
+        if (!canChangeScanPhotos() || _state.value.isPhotoScanning) return null
+        return ++photoSelectionRevision
+    }
+
+    fun addScanPhotos(requestId: Long, photos: List<PickedImage>) {
+        if (requestId != photoSelectionRevision || !canChangeScanPhotos() || photos.isEmpty())
             return
+        val selected = _state.value.scanPhotos + photos
+        val error = recipePhotoValidationError(selected.map { it.bytes })
+        if (error != null) {
+            photoSelectionRevision++
+            _state.update { it.copy(photoSelectionError = photoValidationMessage(error)) }
+            return
+        }
+        updateScanPhotos(selected)
+    }
+
+    fun failScanPhotoSelection(
+        requestId: Long,
+        error: ImageSelectionError = ImageSelectionError.Read,
+    ) {
+        if (requestId != photoSelectionRevision || !canChangeScanPhotos()) return
+        photoSelectionRevision++
+        _state.update {
+            it.copy(
+                photoSelectionError =
+                    when (error) {
+                        ImageSelectionError.Count -> UiText(Res.string.recipe_scan_count_error)
+                        ImageSelectionError.Size -> UiText(Res.string.recipe_scan_size_error)
+                        ImageSelectionError.Read -> UiText(Res.string.image_picker_error)
+                    }
+            )
+        }
+    }
+
+    fun removeScanPhoto(uploadKey: String) {
+        if (!canChangeScanPhotos()) return
+        updateScanPhotos(_state.value.scanPhotos.filterNot { it.uploadKey == uploadKey })
+    }
+
+    fun clearScanPhotos() {
+        if (!canChangeScanPhotos()) return
+        updateScanPhotos(emptyList())
+    }
+
+    fun moveScanPhoto(uploadKey: String, offset: Int) {
+        if (!canChangeScanPhotos() || offset !in listOf(-1, 1)) return
+        val photos = _state.value.scanPhotos.toMutableList()
+        val index = photos.indexOfFirst { it.uploadKey == uploadKey }
+        val target = index + offset
+        if (index < 0 || target !in photos.indices) return
+        photos.add(target, photos.removeAt(index))
+        updateScanPhotos(photos)
+    }
+
+    private fun updateScanPhotos(photos: List<PickedImage>) {
+        cancelPhotoScan()
+        _state.update {
+            it.copy(
+                scanPhotos = photos,
+                photoSelectionError = null,
+                photoScanMessage = null,
+                photoScanWarnings = emptyList(),
+            )
+        }
+    }
+
+    private fun photoValidationMessage(error: RecipePhotoValidationError): UiText =
+        UiText(
+            when (error) {
+                RecipePhotoValidationError.Count -> Res.string.recipe_scan_count_error
+                RecipePhotoValidationError.ImageSize,
+                RecipePhotoValidationError.TotalSize -> Res.string.recipe_scan_size_error
+                RecipePhotoValidationError.Format -> Res.string.recipe_scan_format_error
+                RecipePhotoValidationError.Empty -> Res.string.image_picker_error
+            }
+        )
+
+    fun scanRecipePhotos(language: String) {
+        val current = _state.value
+        if (!canChangeScanPhotos() || current.isPhotoScanning) return
+        val photos = current.scanPhotos
+        val error = recipePhotoValidationError(photos.map { it.bytes })
+        if (error != null) {
+            _state.update { it.copy(photoSelectionError = photoValidationMessage(error)) }
+            return
+        }
         videoImport.dismiss()
-        if (current.isPhotoScanning && current.scanPhoto?.uploadKey == photo.uploadKey) return
         cancelPhotoScan()
         val requestRevision = ++revision
         val mayAutoSave = !hasUserEdits
         _state.update {
             it.copy(
-                scanPhoto = photo,
+                photoSelectionError = null,
                 isPhotoScanning = true,
                 photoScanError = null,
                 photoScanMessage = null,
@@ -160,9 +272,8 @@ class RecipeFormViewModel(
         scanJob =
             scope.launch {
                 try {
-                    val upload = requireNotNull(EditableImage(picked = photo).upload())
-                    requireNotNull(upload.bytes)
-                    val result = recognizeRecipePhoto(upload, language).sanitized()
+                    val uploads = photos.map { requireNotNull(EditableImage(picked = it).upload()) }
+                    val result = recognizeRecipePhoto(uploads, language).sanitized()
                     if (requestRevision != revision || leftForm) return@launch
                     _state.update {
                         it.copy(isPhotoScanning = false, photoScanWarnings = result.warnings)
@@ -170,7 +281,6 @@ class RecipeFormViewModel(
                     when (result.status) {
                         "single" -> {
                             applyPhotoFacts(result)
-                            hasUserEdits = true
                             if (mayAutoSave && result.canAutoSave()) save()
                             else
                                 _state.update {
@@ -206,21 +316,36 @@ class RecipeFormViewModel(
 
     fun retryPhotoScan(language: String) {
         if (_state.value.photoScanError == null) return
-        _state.value.scanPhoto?.let { scanRecipePhoto(it, language) }
+        scanRecipePhotos(language)
     }
 
     private fun applyPhotoFacts(result: RecipePhotoRecognitionResponseDto) {
+        val replaced = mutableSetOf<RecipeScanField>()
+        fun canReplace(field: RecipeScanField, blank: Boolean): Boolean =
+            (blank || field in photoOwnedFields).also { if (it) replaced.add(field) }
         _state.update { current ->
             current.copy(
-                name = current.name.ifBlank { result.name.orEmpty() },
-                time = current.time.ifBlank { result.time?.toString().orEmpty() },
-                servings = current.servings.ifBlank { result.servings?.toString().orEmpty() },
+                name =
+                    if (canReplace(RecipeScanField.Name, current.name.isBlank()))
+                        result.name.orEmpty()
+                    else current.name,
+                time =
+                    if (canReplace(RecipeScanField.Time, current.time.isBlank()))
+                        result.time?.toString().orEmpty()
+                    else current.time,
+                servings =
+                    if (canReplace(RecipeScanField.Servings, current.servings.isBlank()))
+                        result.servings?.toString().orEmpty()
+                    else current.servings,
                 ingredients =
                     if (
-                        current.ingredients.all {
-                            it.name.isBlank() && it.qty.isBlank() && it.unit.isBlank()
-                        }
-                    )
+                        canReplace(
+                            RecipeScanField.Ingredients,
+                            current.ingredients.all {
+                                it.name.isBlank() && it.qty.isBlank() && it.unit.isBlank()
+                            },
+                        )
+                    ) {
                         result.ingredients
                             .map {
                                 EditableIngredient(
@@ -231,14 +356,20 @@ class RecipeFormViewModel(
                                     unit = it.unit.orEmpty(),
                                 )
                             }
-                            .ifEmpty { current.ingredients }
-                    else current.ingredients,
+                            .ifEmpty { listOf(EditableIngredient()) }
+                    } else current.ingredients,
                 steps =
-                    if (current.steps.all { it.text.isBlank() && it.images.isEmpty() })
-                        result.steps.map { EditableStep(it) }.ifEmpty { current.steps }
-                    else current.steps,
+                    if (
+                        canReplace(
+                            RecipeScanField.Steps,
+                            current.steps.all { it.text.isBlank() && it.images.isEmpty() },
+                        )
+                    ) {
+                        result.steps.map { EditableStep(it) }.ifEmpty { listOf(EditableStep()) }
+                    } else current.steps,
             )
         }
+        photoOwnedFields = replaced
     }
 
     fun acceptUnquantifiedIngredient(index: Int) {
@@ -260,6 +391,7 @@ class RecipeFormViewModel(
         leftForm = false
         saveCompleted = false
         hasUserEdits = false
+        photoOwnedFields = emptySet()
         load()
     }
 
@@ -390,8 +522,8 @@ class RecipeFormViewModel(
                 leftForm
         )
             return
+        cancelPhotoScan()
         if (com.mirabelle.shared.repository.VideoImportRepository.isVideoUrl(url)) {
-            cancelPhotoScan()
             importJob?.cancel()
             videoImport.start(url)
             return
@@ -408,6 +540,7 @@ class RecipeFormViewModel(
                 try {
                     val recipe = importRecipe(url)
                     if (requestRevision != revision || leftForm) return@launch
+                    photoOwnedFields = emptySet()
                     _state.update {
                         it.copy(
                             name = recipe.name,
@@ -598,7 +731,7 @@ class RecipeFormViewModel(
                 if (recipeId == null) createRecipe(dto, uploads)
                 else updateRecipe(recipeId, dto, uploads)
                 saveCompleted = true
-                _state.update { it.copy(isSaving = false, saved = true, scanPhoto = null) }
+                _state.update { it.copy(isSaving = false, saved = true, scanPhotos = emptyList()) }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(

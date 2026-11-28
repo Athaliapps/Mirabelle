@@ -13,7 +13,7 @@ internal fun Route.recipePhotoRecognitionRoute(aiService: WineAiEnrichmentServic
     post("/recognize-photo") {
         val upload =
             try {
-                call.receivePhotoRecognitionUpload()
+                call.receiveRecipePhotoUpload()
             } catch (e: IllegalArgumentException) {
                 return@post call.respond(
                     HttpStatusCode.BadRequest,
@@ -22,7 +22,7 @@ internal fun Route.recipePhotoRecognitionRoute(aiService: WineAiEnrichmentServic
             }
         val result =
             try {
-                aiService.recognizeRecipePhoto(upload.image, upload.language)
+                aiService.recognizeRecipePhoto(upload.images, upload.language)
             } catch (e: IllegalArgumentException) {
                 return@post call.respond(
                     HttpStatusCode.BadRequest,

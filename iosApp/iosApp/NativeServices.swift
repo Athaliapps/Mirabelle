@@ -13,7 +13,8 @@ final class NativeServices: NSObject, IosNativeServices,
     ASWebAuthenticationPresentationContextProviding, PHPickerViewControllerDelegate,
     UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIDocumentPickerDelegate {
     private var authSession: ASWebAuthenticationSession?
-    private var imageCompletion: ((KotlinByteArray?, String?) -> Void)?
+    private var imageCompletion: (([KotlinByteArray]?, String?) -> Void)?
+    private var imageSelectionLimit = 1
     private var importCompletion: ((String?, KotlinByteArray?, String?) -> Void)?
     private var exportCompletion: ((String?) -> Void)?
     private var exportDirectory: URL?
@@ -78,7 +79,12 @@ final class NativeServices: NSObject, IosNativeServices,
     }
 
     func pickImage(camera: Bool, completion: @escaping (KotlinByteArray?, String?) -> Void) {
+        pickImages(camera: camera, maxImages: 1) { photos, error in completion(photos?.first, error) }
+    }
+    func pickImages(camera: Bool, maxImages: Int32, completion: @escaping ([KotlinByteArray]?, String?) -> Void) {
         guard canPresent, presenter != nil else { completion(nil, "unavailable"); return }
+        guard (1...6).contains(maxImages) else { completion(nil, "count"); return }
+        imageSelectionLimit = Int(maxImages)
         imageCompletion = completion
         if camera {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
@@ -97,7 +103,8 @@ final class NativeServices: NSObject, IosNativeServices,
         } else {
             var configuration = PHPickerConfiguration()
             configuration.filter = .images
-            configuration.selectionLimit = 1
+            configuration.selectionLimit = imageSelectionLimit
+            configuration.selection = .ordered
             let picker = PHPickerViewController(configuration: configuration)
             picker.delegate = self
             presenter?.present(picker, animated: true)
@@ -112,12 +119,21 @@ final class NativeServices: NSObject, IosNativeServices,
     }
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        guard let provider = results.first?.itemProvider else { finishImage(nil); return }
-        // A file representation supports HEIC/iCloud without loading a full-resolution UIImage on main.
-        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, error in
+        guard results.count <= imageSelectionLimit else { finishImages(nil, error: "count"); return }
+        guard !results.isEmpty else { finishImages([]); return }
+        loadPhotos(results, index: 0, photos: [], totalBytes: 0)
+    }
+    private func loadPhotos(_ results: [PHPickerResult], index: Int, photos: [KotlinByteArray], totalBytes: Int) {
+        guard index < results.count else { finishImages(photos); return }
+        results[index].itemProvider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, error in
             guard let self else { return }
-            let bytes = url.flatMap { self.normalizedPhoto(url: $0) }?.kotlinBytes
-            DispatchQueue.main.async { self.finishImage(bytes, error: bytes == nil ? "read" : nil) }
+            let data = url.flatMap { self.normalizedPhoto(url: $0) }
+            DispatchQueue.main.async {
+                guard let data else { self.finishImages(nil, error: "read"); return }
+                let total = totalBytes + data.count
+                guard total <= 24 * 1024 * 1024 else { self.finishImages(nil, error: "size"); return }
+                self.loadPhotos(results, index: index + 1, photos: photos + [data.kotlinBytes], totalBytes: total)
+            }
         }
     }
     func imagePickerController(_ picker: UIImagePickerController,
@@ -159,6 +175,9 @@ final class NativeServices: NSObject, IosNativeServices,
         return data
     }
     private func finishImage(_ bytes: KotlinByteArray?, error: String? = nil) {
+        finishImages(bytes.map { [$0] }, error: error)
+    }
+    private func finishImages(_ bytes: [KotlinByteArray]?, error: String? = nil) {
         let completion = imageCompletion
         imageCompletion = nil
         completion?(bytes, error)

@@ -141,7 +141,7 @@ Byte values are decimal bytes.
 |---|---:|---|---|
 | `MIRABELLE_IMAGE_MAX_EDGE` | `1600` | No | Maximum stored image width/height in pixels. Uploaded images are resized into this bounding box. |
 | `MIRABELLE_IMAGE_WEBP_QUALITY` | `82` | No | WebP quality used for stored images. |
-| `MIRABELLE_MAX_IMAGE_BYTES` | `12582912` | No | Maximum accepted image upload/download size, about 12 MiB. Applies to direct uploads, remote image import, and wine bottle photo recognition. |
+| `MIRABELLE_MAX_IMAGE_BYTES` | `12582912` | No | Maximum accepted image upload/download size, about 12 MiB. Applies to direct uploads, remote image import, and photo recognition. Recipe scans also have a fixed combined limit of 24 MiB. |
 | `MIRABELLE_MAX_IMPORT_BYTES` | `104857600` | No | Maximum uploaded archive size and maximum total decompressed archive payload, about 100 MiB. |
 | `MIRABELLE_MAX_IMPORT_ENTRY_BYTES` | `25165824` | No | Maximum decompressed size for a single archive entry, about 24 MiB. |
 

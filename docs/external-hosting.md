@@ -112,3 +112,7 @@ additive Cloud admission change before upgrading runtimes; old clients remain co
 There are no schema changes. Use the normal verified backup and guarded upgrade flow for releases.
 Cancellation, field edits and photo replacement invalidate pending responses; failed saves retain
 the photo and extracted facts. Scanner controls are not shown when editing an existing drink.
+
+## Recipe photo imports
+
+The `recipe_photo_recognition` operation accepts one to six ordered inline images for one recipe. See [Recipe photo import](recipe-photo-import.md) for limits, compatibility, and release order.

@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -50,32 +49,7 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
                     try {
                         val image =
                             withContext(Dispatchers.IO) {
-                                val bytes =
-                                    requireNotNull(context.contentResolver.openInputStream(uri))
-                                        .use { input ->
-                                            ByteArrayOutputStream().use { output ->
-                                                val buffer = ByteArray(8192)
-                                                while (true) {
-                                                    val count = input.read(buffer)
-                                                    if (count < 0) break
-                                                    if (
-                                                        output.size().toLong() + count >
-                                                            MAX_IMAGE_BYTES
-                                                    )
-                                                        throw ImageTooLarge()
-                                                    output.write(buffer, 0, count)
-                                                }
-                                                output.toByteArray()
-                                            }
-                                        }
-                                require(bytes.isNotEmpty())
-                                PickedImage(
-                                    uploadKey = UUID.randomUUID().toString(),
-                                    fileName = "library-image.jpg",
-                                    contentType =
-                                        context.contentResolver.getType(uri) ?: "image/jpeg",
-                                    bytes = bytes,
-                                )
+                                readLibraryPhoto(context, uri, MAX_IMAGE_BYTES.toLong())
                             }
                         picked(image)
                     } catch (failure: Exception) {
@@ -123,16 +97,7 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
             override fun takePhoto() {
                 if (cameraPath != null) return
                 try {
-                    val directory = File(context.cacheDir, "camera-images").apply { mkdirs() }
-                    // Interrupted captures can survive process death; keep them only briefly.
-                    directory
-                        .listFiles()
-                        ?.filter {
-                            it.name.startsWith("capture-") &&
-                                it.lastModified() < System.currentTimeMillis() - 86_400_000
-                        }
-                        ?.forEach { it.delete() }
-                    val file = File.createTempFile("capture-", ".jpg", directory)
+                    val file = createCameraImageFile(context)
                     cameraPath = file.path
                     val uri =
                         FileProvider.getUriForFile(

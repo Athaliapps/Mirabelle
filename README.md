@@ -129,6 +129,13 @@ Set `MIRABELLE_AI_API_KEY` to enable the AI flows. Optional settings include:
 Full AI request/response body logging is off by default and should only be enabled briefly for
 debugging.
 
+### Video recipe imports
+
+Use the optional `video` Compose profile to import a recipe draft from a public video. The worker
+downloads the video, reads frames and transcribes speech. The server extracts the recipe for review.
+The default Compose installation starts only Mirabelle. See the
+[video import setup and offline tests](./docs/video-recipe-import.md).
+
 ## Release Packaging
 
 Release packaging, Android signing, iOS archive requirements, Docker tags, and dependency risk

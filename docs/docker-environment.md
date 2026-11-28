@@ -173,6 +173,21 @@ Legacy/provider-specific aliases still work:
 | `MIRABELLE_OPENROUTER_ENDPOINT` | OpenRouter endpoint/base URL | `MIRABELLE_AI_ENDPOINT` |
 | `MIRABELLE_OPENROUTER_MODEL` | OpenRouter model | `MIRABELLE_AI_MODEL` |
 
+## Video Recipe Import
+
+The default Compose service runs without video credentials. For the worker setup, see
+[video recipe import](./video-recipe-import.md).
+
+| Variable | Compose default | Used by | Purpose |
+|---|---|---|---|
+| `MIRABELLE_VIDEO_IMPORT_ENABLED` | `false` | Server | Enable the video import API and editor when the server also has an AI provider and a worker. |
+| `MIRABELLE_VIDEO_WORKER_URL` | `http://video-worker:8080` | Server | Worker origin on the Compose network. Override for an external worker. |
+| `MIRABELLE_VIDEO_WORKER_TOKEN` | Empty | Server and worker | Shared secret. The worker requires at least 32 characters. |
+| `MIRABELLE_VIDEO_OPENAI_API_KEY` | Empty | Worker | Compose passes this key to the worker as `OPENAI_API_KEY` for caption checks, transcription and vision. |
+| `MIRABELLE_VIDEO_TRANSCRIPTION_MODEL` | `gpt-transcribe` | Worker | Model for the audio transcription endpoint. |
+| `MIRABELLE_VIDEO_VISION_MODEL` | `gpt-4.1-mini` | Worker | Model for image and caption checks. |
+| `MIRABELLE_VIDEO_WORKER_IMAGE` | `mirabelle-video-worker` | Compose | Worker image reference. The Compose build context is `videoWorker/`. |
+
 ## Error Logging
 
 | Variable | Default | Required | Description |

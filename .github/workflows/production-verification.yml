@@ -71,6 +71,12 @@ jobs:
           sed -i 's/^mirabelle.version=.*/mirabelle.version=0.0.0/' gradle.properties
           docker build --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci .
 
+      - name: Test the video worker offline
+        run: |
+          docker build --tag mirabelle-video-worker:ci videoWorker
+          docker run --rm --network none --entrypoint /opt/video/bin/python mirabelle-video-worker:ci -m unittest discover -v
+          scripts/smoke-video-compose.sh mirabelle:ci mirabelle-video-worker:ci
+
       - name: Run production image health smoke
         run: |
           docker run --detach --name mirabelle-ci-smoke \

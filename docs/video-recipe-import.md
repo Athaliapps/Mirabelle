@@ -2,7 +2,7 @@
 
 Public YouTube videos/Shorts, TikTok videos and Instagram Reels are accepted. An isolated
 `videoWorker` retrieves media with a pinned yt-dlp release and FFmpeg. OpenAI transcribes the audio
-in its original language and reads at most 12 evenly spaced frames. The existing managed AI gateway
+in its original language and reads at most 12 evenly spaced frames. The server AI provider
 extracts recipe drafts into the requested app language. Nothing is saved without review.
 
 A single result fills the existing recipe editor directly. The user can change every field before
@@ -32,26 +32,37 @@ have an unknown duration; any fallback media download is bounded by the existing
 and measured with local FFprobe before transcription/frame analysis. Invalid and over-20-minute
 media still fail. Caption assessment has a 12-second provider deadline, following the metadata
 retrieval's 45-second deadline. Availability is rechecked on each import attempt so temporary
-startup/network failures do not permanently disable the form. The edge allows 210 seconds for the exact
-POST `/v1/ai/v1/completions` and `/v1/ai/v1/video/source` gateway paths, matching
-the provider budget plus overhead; ordinary requests retain their 20-second limit.
+startup/network failures do not permanently disable the form.
 
-## Configuration and isolation
+## Self-hosted setup
 
-- Control plane: `MIRABELLE_VIDEO_IMPORT_ENABLED=true`, `MIRABELLE_VIDEO_WORKER_URL`,
-  `MIRABELLE_VIDEO_WORKER_TOKEN`, and `MIRABELLE_VIDEO_IMPORT_TENANT_IDS` (comma-separated tenant UUIDs).
-- Tenant runtime: `MIRABELLE_VIDEO_IMPORT_ENABLED=true`. Hosted tenants use their existing scoped
-  AI service token; worker/OpenAI credentials are never installed in tenant runtimes or clients.
-- Isolated worker: `OPENAI_API_KEY`, `MIRABELLE_VIDEO_WORKER_TOKEN`, optional
-  `MIRABELLE_VIDEO_TRANSCRIPTION_MODEL` (default `gpt-transcribe`) and
-  `MIRABELLE_VIDEO_VISION_MODEL` (default `gpt-4.1-mini`). Build with `videoWorker/Dockerfile`;
-  staging Fly settings are in `videoWorker/fly.staging.toml`.
-- Self-hosted OSS: configure the worker URL/token plus the existing server AI settings.
-- No Supadata account, credentials or calls are used.
+1. Configure Mirabelle authentication, its public origin and its normal server AI provider in
+   `.env`. Set `MIRABELLE_AI_API_KEY` and select a model that supports structured recipe extraction.
+2. Set `MIRABELLE_VIDEO_IMPORT_ENABLED=true`. Generate a token with `openssl rand -hex 32` and
+   store it as `MIRABELLE_VIDEO_WORKER_TOKEN`. Set `MIRABELLE_VIDEO_OPENAI_API_KEY` to the
+   OpenAI key for caption assessment, speech and vision. Choose models available to that account.
+3. Start both services from the OSS repository root.
 
-The worker runs as an unprivileged user, has no tenant database or Fly credentials, and passes an
-explicit credential-free environment to the downloader. Input URLs are strictly allowlisted;
-non-public addresses are rejected at every Python DNS lookup, including redirects. FFmpeg reads
+```sh
+docker compose --profile video up -d --build
+docker compose --profile video ps
+```
+
+The server uses `http://video-worker:8080` on the Compose network. The worker has no published port
+or data volume. The server and worker share only the worker token. To use a separate worker, set
+`MIRABELLE_VIDEO_WORKER_URL` to its private origin, configure the same token on both sides and
+start the server with `docker compose up -d`. Use HTTPS across untrusted networks. Hosted runtimes
+use their configured remote AI gateway. See the [Docker variables](./docker-environment.md#video-recipe-import).
+
+To disable the local feature, set `MIRABELLE_VIDEO_IMPORT_ENABLED=false`, run
+`docker compose up -d mirabelle`, then run `docker compose --profile video stop video-worker`.
+
+## Worker isolation
+
+The worker runs as an unprivileged user. It has no database volume. It passes only a small set
+of environment variables to the downloader, FFmpeg and FFprobe. It excludes credentials.
+The worker checks each input URL. The downloader rejects non-public addresses at each Python
+DNS lookup, including redirects. FFmpeg reads
 local files with network protocols disabled. Media is temporary and deleted after success/failure.
 No provider response, media URL, transcript or key is logged.
 
@@ -67,20 +78,21 @@ Authenticated runtime endpoints:
 - `POST /api/recipe-video-imports`: `{requestId,url,language,pastedText?}` returns 202
 - `GET /api/recipe-video-imports/{id}` polls fetching/transcribing/extracting/ready/failed
 
-Cloud `/v1/ai/v1/video/source` is authenticated with existing tenant-scoped service tokens.
-Metadata, worker submission, polling, AI completion and settlement are tied to the tenant/import.
-The Cloud migration is additive **V6**, preserving V5 tenant management. Runtime SQLite adds only
-`video_import_jobs`; jobs are excluded from portable archives. Source/job content expires after
-24 hours. Success consumes one managed AI action; failure refunds the action while retaining
-provider-attempt counters. Caption-assessment and source audio/frame costs are additional OpenAI spend, with unknown
-cost estimates retained as unknown rather than zero. Metadata cost estimates must include caption
-assessment for Instagram/TikTok. The optional daily monetary cap fails closed
-without configured conservative estimates. Staging uses a 10-import daily cap and one tenant cohort.
-
-Create and restore-verify a control-plane backup before V6. Upgrade tenant images through the audited
-backup/upgrade flow. Disable the feature flags to roll back; keep additive tables and Flyway history.
+Runtime SQLite stores jobs in `video_import_jobs`. Jobs expire after 24 hours and are excluded
+from portable archives. Saving a reviewed draft creates a normal recipe.
 
 ## Verification and release scope
+
+Run the worker tests inside the image with all external network access disabled.
+
+```sh
+docker build -t mirabelle-video-worker:test videoWorker
+docker run --rm --network none --entrypoint /opt/video/bin/python mirabelle-video-worker:test -m unittest discover -v
+```
+
+The media test generates a short clip, runs FFprobe and FFmpeg, and sends the audio and frames to
+a local test provider. GitLab release pipelines publish the tested Linux/AMD64 worker image in the
+`video-worker` subrepository and record its registry digest in `video-worker-image.txt`.
 
 Worker tests cover URL restrictions, credential isolation, duration bounds, asynchronous replay,
 OpenAI multipart requests and frame-index validation. Server tests cover source errors, owner/job

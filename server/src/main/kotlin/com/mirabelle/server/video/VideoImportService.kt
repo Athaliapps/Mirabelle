@@ -3,11 +3,13 @@ package com.mirabelle.server.video
 import com.mirabelle.server.ai.RemoteAiGatewayClient
 import com.mirabelle.server.ai.WineAiEnrichmentService
 import com.mirabelle.shared.dto.*
+import java.sql.SQLException
 import java.time.Clock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
@@ -61,17 +63,17 @@ class VideoImportService(
     init {
         scope.launch(Dispatchers.IO) {
             while (isActive) {
-                mutex.withLock {
-                    cleanup()
-                    transaction {
-                            VideoImportJobs.selectAll().map {
-                                json.decodeFromString<StoredVideoImport>(
-                                    it[VideoImportJobs.payload]
-                                )
+                try {
+                    mutex.withLock {
+                        cleanup()
+                        jobs()
+                            .filter {
+                                it.settlementPending || (enabled && it.job.stage !in terminal)
                             }
-                        }
-                        .filter { it.settlementPending || (enabled && it.job.stage !in terminal) }
-                        .forEach { launchJob(it.job.id) }
+                            .forEach { launchJob(it.job.id) }
+                    }
+                } catch (e: SQLException) {
+                    logger.warn("event=video_import_scan outcome=database_unavailable")
                 }
                 delay(30_000)
             }
@@ -113,11 +115,7 @@ class VideoImportService(
                     throw VideoImportFailure("request_conflict")
                 return@withLock existing.visibleJob()
             }
-            val active = transaction {
-                VideoImportJobs.selectAll()
-                    .map { json.decodeFromString<StoredVideoImport>(it[VideoImportJobs.payload]) }
-                    .count { it.job.stage !in terminal }
-            }
+            val active = jobs().count { it.job.stage !in terminal }
             if (active >= 2) throw VideoImportFailure("concurrency_limit")
             val now = clock.millis()
             val stored =
@@ -146,6 +144,17 @@ class VideoImportService(
             ?.takeIf { it.owner == owner && clock.millis() < it.created + 86_400_000 }
             ?.visibleJob()
 
+    private fun jobs(): List<StoredVideoImport> = transaction {
+        VideoImportJobs.select(VideoImportJobs.payload).mapNotNull {
+            try {
+                json.decodeFromString<StoredVideoImport>(it[VideoImportJobs.payload])
+            } catch (e: SerializationException) {
+                logger.warn("event=video_import_scan outcome=unreadable_job")
+                null
+            }
+        }
+    }
+
     private fun read(id: String): StoredVideoImport? = transaction {
         VideoImportJobs.selectAll()
             .where { VideoImportJobs.id eq id }
@@ -155,7 +164,11 @@ class VideoImportService(
 
     private fun write(value: StoredVideoImport) {
         transaction {
-            VideoImportJobs.update({ VideoImportJobs.id eq value.job.id }) {
+            VideoImportJobs.update({
+                (VideoImportJobs.id eq value.job.id) and
+                    (VideoImportJobs.created eq value.created) and
+                    (VideoImportJobs.owner eq value.owner)
+            }) {
                 it[payload] = json.encodeToString(value)
             }
         }

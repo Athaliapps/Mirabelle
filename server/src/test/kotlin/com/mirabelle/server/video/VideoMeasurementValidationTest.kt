@@ -45,6 +45,35 @@ class VideoMeasurementValidationTest {
     }
 
     @Test
+    fun matchesMixedNumbersAsOneMeasurement() {
+        for (source in listOf("1 1/2 cups flour", "1½ cups flour", "1 ½ cups flour")) {
+            assertNull(validateIngredient(source, 0.5, "cups").ingredients.single().qty, source)
+            assertEquals(
+                1.5,
+                validateIngredient(source, 1.5, "cups").ingredients.single().qty,
+                source,
+            )
+        }
+    }
+
+    @Test
+    fun rejectsCitationsCutInsideANumberOrUnit() {
+        for ((source, quote, value) in
+            listOf(
+                Triple("12 g flour", "2 g flour", 2.0),
+                Triple("1.2 g flour", "2 g flour", 2.0),
+                Triple("1 1/2 g flour", "1/2 g flour", 0.5),
+                Triple("1½ g flour", "½ g flour", 0.5),
+                Triple("12 gallons flour", "12 g", 12.0),
+            )) {
+            val recipe = validateIngredient(source, value, "g", quote, "flour")
+            assertNull(recipe.ingredients.single().qty, source)
+        }
+        val valid = validateIngredient("12 g flour; then 2 g flour", 2.0, "g", "2 g flour", "flour")
+        assertEquals(2.0, valid.ingredients.single().qty)
+    }
+
+    @Test
     fun doesNotCombineAQuantityWithAUnitFromAnotherCitation() {
         val recipe =
             validateIngredient("200 g flour and 5 kg sugar", 200.0, "kg", "200", "5 kg sugar")

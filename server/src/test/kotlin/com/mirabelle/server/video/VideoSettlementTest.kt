@@ -24,6 +24,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class VideoSettlementTest {
@@ -144,6 +145,15 @@ class VideoSettlementTest {
                         first.create("alice", request)
                         withTimeout(5000) { firstFinish.await() }
                         firstScope.coroutineContext.job.cancelAndJoin()
+                        transaction {
+                            VideoImportJobs.insert {
+                                it[id] = "unreadable-job"
+                                it[owner] = "alice"
+                                it[created] = clock.millis()
+                                it[expires] = clock.millis() + 86_400_000
+                                it[payload] = "{"
+                            }
+                        }
                         val restarted =
                             VideoImportService(
                                 null,
@@ -170,6 +180,9 @@ class VideoSettlementTest {
                         assertEquals(1, begins.get())
                         assertEquals(1, extractions.get())
                         assertNull(restarted.get("bob", request.requestId))
+                        val fresh =
+                            restarted.create("alice", request.copy(requestId = "fresh-import-123"))
+                        assertEquals("fetching", fresh.stage)
                     } finally {
                         firstScope.coroutineContext.job.cancelAndJoin()
                         secondScope.coroutineContext.job.cancelAndJoin()

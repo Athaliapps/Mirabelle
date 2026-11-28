@@ -1,10 +1,42 @@
 package com.mirabelle.server.video
 
 import java.text.Normalizer
+import java.util.BitSet
 import kotlin.math.abs
 
 internal object VideoMeasurementEvidence {
-    private val numberPattern = Regex("\\d+(?:[.,]\\d+)?(?:/\\d+)?")
+    private const val vulgarFractions = "¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
+    private val spaces = Regex("""[\p{Zs}\t]+""")
+    private val numberPattern =
+        Regex(
+            """(?:\d+[\p{Zs}\t]+)?\d+[/⁄]\d+|(?:\d+[\p{Zs}\t]*)?[$vulgarFractions]|\d*[.,]\d+|\d+"""
+        )
+
+    class Passage(private val text: String, val offsetMs: Long? = null) {
+        private val numericInterior =
+            BitSet(text.length).apply {
+                for (match in numberPattern.findAll(text)) set(
+                    match.range.first + 1,
+                    match.range.last + 1,
+                )
+            }
+
+        fun containsQuote(quote: String): Boolean {
+            var start = text.indexOf(quote)
+            while (start >= 0) {
+                if (isBoundary(start) && isBoundary(start + quote.length)) return true
+                start = text.indexOf(quote, start + 1)
+            }
+            return false
+        }
+
+        private fun isBoundary(index: Int): Boolean =
+            !numericInterior[index] &&
+                !(index in 1 until text.length &&
+                    text[index - 1].isLetter() &&
+                    text[index].isLetter())
+    }
+
     private val unitGroups =
         listOf(
             listOf("g", "gr", "gram", "grams", "gramme", "grammes"),
@@ -76,18 +108,24 @@ internal object VideoMeasurementEvidence {
         matchesUnit: (String) -> Boolean,
     ): Boolean =
         quotes.any { quote ->
-            val text = normalize(quote)
-            numberPattern.findAll(text).any { match ->
+            numberPattern.findAll(quote).any { match ->
                 number(match.value)?.let { abs(it - value) < 0.000001 } == true &&
-                    matchesUnit(text.substring(match.range.last + 1))
+                    matchesUnit(normalize(quote.substring(match.range.last + 1)))
             }
         }
 
     private fun number(text: String): Double? {
-        val parts = text.replace(',', '.').split('/')
-        val value = parts[0].toDoubleOrNull() ?: return null
-        return if (parts.size == 1) value
-        else parts[1].toDoubleOrNull()?.takeIf { it != 0.0 }?.let { value / it }
+        val expanded =
+            if (text.last() in vulgarFractions) text.dropLast(1) + " " + normalize(text.takeLast(1))
+            else text
+        val parts = expanded.trim().split(spaces)
+        val fraction = parts.last().replace('⁄', '/').replace(',', '.')
+        if ('/' !in fraction) return fraction.toDoubleOrNull()
+        val numerator = fraction.substringBefore('/').toDoubleOrNull() ?: return null
+        val denominator = fraction.substringAfter('/').toDoubleOrNull() ?: return null
+        if (denominator == 0.0) return null
+        val whole = if (parts.size == 1) 0.0 else parts.first().toDoubleOrNull() ?: return null
+        return whole + numerator / denominator
     }
 
     private fun unitPattern(aliases: List<String>): Regex {

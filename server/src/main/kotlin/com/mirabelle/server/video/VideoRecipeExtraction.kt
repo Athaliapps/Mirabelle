@@ -51,6 +51,9 @@ object VideoRecipeExtraction {
      */
     fun validate(result: VideoExtractionDto, source: VideoSourceDto): VideoExtractionDto {
         require(result.recipes.size <= 10 && result.warnings.size <= 30) { "invalid_extraction" }
+        val passages =
+            listOf(VideoMeasurementEvidence.Passage(source.description)) +
+                source.segments.map { VideoMeasurementEvidence.Passage(it.text, it.offsetMs) }
         val recipes =
             result.recipes
                 .map { recipe ->
@@ -67,13 +70,10 @@ object VideoRecipeExtraction {
                         recipe.evidence.filter { e ->
                             e.quote.length in 1..1500 &&
                                 e.field.length <= 100 &&
-                                if (e.offsetMs == null)
-                                    source.description.contains(e.quote) ||
-                                        source.segments.any { it.text.contains(e.quote) }
-                                else
-                                    source.segments.any {
-                                        it.offsetMs == e.offsetMs && it.text.contains(e.quote)
-                                    }
+                                passages.any { passage ->
+                                    (e.offsetMs == null || e.offsetMs == passage.offsetMs) &&
+                                        passage.containsQuote(e.quote)
+                                }
                         }
                     fun quote(field: String) =
                         evidence.filter { it.field == field }.joinToString(" ") { it.quote }

@@ -95,6 +95,9 @@ object VideoRecipeExtraction {
                     val servings = numeric("servings", recipe.servings?.toDouble())?.toInt()
                     if (time == null) warnings += "missing_time"
                     if (servings == null) warnings += "missing_servings"
+                    val fieldNames = mutableMapOf("time" to "time", "servings" to "servings")
+                    var ingredientCount = 0
+                    var stepCount = 0
                     val ingredients =
                         recipe.ingredients.mapIndexedNotNull { index, ingredient ->
                             require(
@@ -139,6 +142,11 @@ object VideoRecipeExtraction {
                                         warnings += "unsupported_measurement: ${ingredient.name}"
                                     }
                                 }
+                                for (suffix in listOf("", ".name", ".qty")) {
+                                    fieldNames["ingredients.$index$suffix"] =
+                                        "ingredients.$ingredientCount$suffix"
+                                }
+                                ingredientCount++
                                 ingredient.copy(
                                     qty = qty.takeIf { supported },
                                     unit = ingredient.unit.takeIf { supported }.orEmpty(),
@@ -152,7 +160,11 @@ object VideoRecipeExtraction {
                             if (q.isBlank() || numbers(step).any { it !in numbers(q) }) {
                                 warnings += "unsupported_step_removed"
                                 null
-                            } else step
+                            } else {
+                                fieldNames["steps.$index"] = "steps.$stepCount"
+                                stepCount++
+                                step
+                            }
                         }
                     if (ingredients.isEmpty() || steps.isEmpty()) warnings += "incomplete_recipe"
                     recipe.copy(
@@ -161,7 +173,10 @@ object VideoRecipeExtraction {
                         ingredients = ingredients,
                         steps = steps,
                         warnings = warnings.distinct(),
-                        evidence = evidence,
+                        evidence =
+                            evidence.mapNotNull { item ->
+                                fieldNames[item.field]?.let { item.copy(field = it) }
+                            },
                     )
                 }
                 .filter { it.ingredients.isNotEmpty() || it.steps.isNotEmpty() }

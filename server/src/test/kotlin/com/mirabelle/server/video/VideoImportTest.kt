@@ -114,6 +114,40 @@ class VideoImportTest {
     }
 
     @Test
+    fun retainedFieldsUseTheirOwnEvidenceAfterRemoval() {
+        val source = VideoSourceDto(url, "youtube", description = "200 g flour. Mix flour.")
+        val recipe =
+            VideoRecipeDraftDto(
+                "Bread",
+                ingredients =
+                    listOf(VideoIngredientDto("salt"), VideoIngredientDto("flour", 200.0, "kg")),
+                steps = listOf("Bake 90 minutes.", "Mix flour."),
+                evidence =
+                    listOf(
+                        VideoEvidenceDto("ingredients.0.qty", "200"),
+                        VideoEvidenceDto("ingredients.1.name", "flour"),
+                        VideoEvidenceDto("ingredients.1.qty", "200 g flour"),
+                        VideoEvidenceDto("steps.0", "Mix flour."),
+                        VideoEvidenceDto("steps.1", "Mix flour."),
+                    ),
+            )
+        val draft =
+            VideoRecipeExtraction.validate(VideoExtractionDto(listOf(recipe)), source)
+                .recipes
+                .single()
+        assertEquals(listOf(VideoIngredientDto("flour")), draft.ingredients)
+        assertEquals(listOf("Mix flour."), draft.steps)
+        assertEquals(
+            listOf(
+                VideoEvidenceDto("ingredients.0.name", "flour"),
+                VideoEvidenceDto("ingredients.0.qty", "200 g flour"),
+                VideoEvidenceDto("steps.0", "Mix flour."),
+            ),
+            draft.evidence,
+        )
+    }
+
+    @Test
     fun normalizesInstagramReelsWithCreatorPaths() {
         for (path in
             listOf(

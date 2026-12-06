@@ -11,7 +11,7 @@ plugins {
     alias(libs.plugins.ktor) apply false
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.spotless)
-    id("nl.littlerobots.version-catalog-update") version "1.1.0"
+    alias(libs.plugins.versionCatalogUpdate)
 }
 
 // Kotlin's bundled Webpack leaves aliased import.meta in classic browser test bundles.
@@ -37,6 +37,6 @@ spotless {
                 )
             }
         )
-        ktfmt().kotlinlangStyle()
+        ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()
     }
 }

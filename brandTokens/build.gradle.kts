@@ -1,5 +1,4 @@
 import org.gradle.api.tasks.PathSensitivity
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -10,12 +9,17 @@ plugins {
 kotlin {
     android {
         namespace = "com.mirabelle.brand"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version =
+                release(libs.versions.android.compileSdk.get().toInt()) {
+                    minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+                }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
     iosArm64()
     iosSimulatorArm64()
-    @OptIn(ExperimentalWasmDsl::class) wasmJs { browser() }
+    wasmJs { browser() }
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
 
     sourceSets {

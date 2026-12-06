@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,7 +13,12 @@ kotlin {
     android {
         namespace = "com.mirabelle.composeapp"
         androidResources { enable = true }
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version =
+                release(libs.versions.android.compileSdk.get().toInt()) {
+                    minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+                }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
         withHostTest { isIncludeAndroidResources = true }
@@ -26,7 +30,6 @@ kotlin {
             binaryOption("bundleId", "com.mirabelle.composeapp")
         }
     }
-    @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser() { commonWebpackConfig { outputFileName = "Mirabelle-composeApp.mjs" } }
         binaries.executable()

@@ -22,6 +22,7 @@ verify:
       - .gradle-ci/caches/
       - .gradle-ci/wrapper/
   script:
+    - sdkmanager --install 'platforms;android-37.1'
     # The verify job exports an unmodified checkout; avoid Git ownership/access
     # checks inside the build image by supplying provenance from the runner.
     - >-

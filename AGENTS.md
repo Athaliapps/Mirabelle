@@ -43,16 +43,18 @@ For server-only integrations such as AI wine enrichment, the flow is: Screen →
 
 | Technology               | Version         |
 |--------------------------|-----------------|
-| Kotlin                   | 2.3.21          |
-| Compose Multiplatform    | 1.11.1-SNAPSHOT+release-1-11 |
-| Navigation 3 (JetBrains) | 1.1.1           |
-| Ktor (client + server)   | 3.5.0           |
-| Exposed + SQLite JDBC    | 1.3.0           |
-| Koin                     | 4.2.1           |
-| kotlinx.serialization    | 1.11.0          |
-| Android compileSdk/minSdk| 37 / 24         |
+| Kotlin                   | 2.5.0           |
+| Compose Multiplatform    | 1.13.0          |
+| Navigation 3 (JetBrains) | 1.2.0           |
+| Ktor (client + server)   | 3.6.2           |
+| Exposed / SQLite JDBC    | 1.6.1 / 3.54.1.0 |
+| Koin                     | 4.2.2           |
+| kotlinx.serialization    | 1.13.0          |
+| Android compileSdk/minSdk| 37.1 / 24       |
 
 All versions are in [gradle/libs.versions.toml](gradle/libs.versions.toml). Never hardcode versions in build scripts — always add them to the catalog first.
+
+Install Android SDK Platform 37.1 before you build Android.
 
 ---
 
@@ -100,7 +102,8 @@ CI uses `:shared:jvmTest` as the portable shared business-logic test gate. On ma
 
 ## Code Formatting
 
-Spotless + **ktfmt** (Google style) is enforced. Run `./gradlew spotlessApply` before committing. CI will fail on formatting violations. Do not manually format with IDE auto-format — always use `spotlessApply`.
+Spotless checks Kotlin with **ktfmt** (Kotlin language style). Run `./gradlew spotlessApply` before you commit. Keep the existing use of trailing commas.
+The version catalog pins ktfmt 0.61 because the newer default in Spotless changes the format of existing source files.
 
 ---
 

@@ -31,7 +31,6 @@ import com.mirabelle.shared.usecase.CreateDrinkUseCase
 import com.mirabelle.shared.usecase.CreateRecipeUseCase
 import com.mirabelle.shared.usecase.CreateWineUseCase
 import com.mirabelle.shared.usecase.DeleteCocktailUseCase
-import com.mirabelle.shared.usecase.DeleteCookingSessionUseCase
 import com.mirabelle.shared.usecase.DeleteDinnerUseCase
 import com.mirabelle.shared.usecase.DeleteDrinkUseCase
 import com.mirabelle.shared.usecase.DeleteMeasurementTokenUseCase
@@ -42,11 +41,9 @@ import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
 import com.mirabelle.shared.usecase.EnrichWineUseCase
 import com.mirabelle.shared.usecase.ExchangeOidcLoginUseCase
 import com.mirabelle.shared.usecase.ExportArchiveUseCase
-import com.mirabelle.shared.usecase.GetActiveCookingSessionUseCase
 import com.mirabelle.shared.usecase.GetAuthSessionUseCase
 import com.mirabelle.shared.usecase.GetCocktailDetailUseCase
 import com.mirabelle.shared.usecase.GetCocktailsUseCase
-import com.mirabelle.shared.usecase.GetCookingSessionUseCase
 import com.mirabelle.shared.usecase.GetDinnerDetailUseCase
 import com.mirabelle.shared.usecase.GetDinnersUseCase
 import com.mirabelle.shared.usecase.GetDrinkDetailUseCase
@@ -71,7 +68,6 @@ import com.mirabelle.shared.usecase.RecognizeRecipePhotoUseCase
 import com.mirabelle.shared.usecase.RecognizeWinePhotoUseCase
 import com.mirabelle.shared.usecase.SaveShoppingStateUseCase
 import com.mirabelle.shared.usecase.ScaleIngredientsUseCase
-import com.mirabelle.shared.usecase.SearchIngredientsUseCase
 import com.mirabelle.shared.usecase.StartCookingSessionUseCase
 import com.mirabelle.shared.usecase.StartOidcLoginUseCase
 import com.mirabelle.shared.usecase.UpdateCocktailUseCase
@@ -118,7 +114,6 @@ val sharedModule = module {
     factory { UpdateUserSettingsUseCase(get()) }
     factory { GetRecipesUseCase(get()) }
     factory { GetRecipeDetailUseCase(get()) }
-    factory { SearchIngredientsUseCase(get()) }
     factory { GetIngredientsUseCase(get()) }
     factory { GetMeasurementTokensUseCase(get()) }
     factory { AddMeasurementTokenUseCase(get()) }
@@ -169,10 +164,7 @@ val sharedModule = module {
     factory { AddRecipeToShoppingUseCase(get()) }
     factory { AddWineToShoppingUseCase(get()) }
     factory { StartCookingSessionUseCase(get()) }
-    factory { GetCookingSessionUseCase(get()) }
-    factory { GetActiveCookingSessionUseCase(get()) }
     factory { UpdateCookingProgressUseCase(get()) }
-    factory { DeleteCookingSessionUseCase(get()) }
     factory { ExportArchiveUseCase(get()) }
     factory { ImportArchiveUseCase(get()) }
 }

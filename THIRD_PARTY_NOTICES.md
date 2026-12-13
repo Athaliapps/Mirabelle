@@ -29,12 +29,6 @@ The Gradle wrapper files are included so contributors can build the project
 with the expected Gradle version. Gradle is distributed under the Apache
 License 2.0. See: https://gradle.org/
 
-## Compose Multiplatform Template Asset
-
-`composeApp/src/commonMain/composeResources/drawable/compose-multiplatform.xml`
-is the standard Compose Multiplatform template drawable and is retained under
-the upstream JetBrains/Compose template terms.
-
 ## Mirabelle App Assets
 
 The following bundled image assets are Mirabelle project assets used for app
@@ -46,15 +40,10 @@ Android launcher assets:
 
 - `androidApp/src/main/res/drawable/ic_launcher_asset.png`
 - `androidApp/src/main/res/mipmap-hdpi/ic_launcher.png`
-- `androidApp/src/main/res/mipmap-hdpi/ic_launcher_round.png`
 - `androidApp/src/main/res/mipmap-mdpi/ic_launcher.png`
-- `androidApp/src/main/res/mipmap-mdpi/ic_launcher_round.png`
 - `androidApp/src/main/res/mipmap-xhdpi/ic_launcher.png`
-- `androidApp/src/main/res/mipmap-xhdpi/ic_launcher_round.png`
 - `androidApp/src/main/res/mipmap-xxhdpi/ic_launcher.png`
-- `androidApp/src/main/res/mipmap-xxhdpi/ic_launcher_round.png`
 - `androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png`
-- `androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png`
 
 iOS app icon asset:
 

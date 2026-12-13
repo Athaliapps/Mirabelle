@@ -38,7 +38,7 @@ hostname or tenant ID supplied by Android.
   cleanup request does not discard the new login; remaining sessions can be managed in the portal.
 
 Hosted Android requires the corresponding Cloud OAuth release and exact client registration;
-building the APK does not deploy those services. See the [Android plan](android-release-plan.md).
+building the APK does not deploy those services. See the [Android release checklist](release-checklist.md#android-release).
 
 ## Self-hosted Native Apps
 

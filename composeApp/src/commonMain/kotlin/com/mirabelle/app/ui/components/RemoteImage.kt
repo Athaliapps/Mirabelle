@@ -34,8 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.compose.rememberConstraintsSizeResolver
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.app.theme.Accent
@@ -61,50 +64,41 @@ fun RemoteImage(
     placeholderSize: Dp = 28.dp,
     contentScale: ContentScale = ContentScale.Fit,
     onClick: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null,
     clipRadius: Dp? = null,
     topStartLabel: String? = null,
     onTopEndAction: (() -> Unit)? = null,
     topEndActionContentDescription: String? = null,
     isTopEndActionLoading: Boolean = false,
 ) {
-    val baseUrl = koinInject<ApiBaseUrl>().value
-    val imageModifier =
-        if (onClick == null) modifier.background(CreamBackground)
-        else modifier.background(CreamBackground).clickable(onClick = onClick)
-    if (image == null) {
-        Box(imageModifier, contentAlignment = Alignment.Center) {
+    val background = modifier.background(CreamBackground)
+    val clickable = if (onClick == null) background else background.clickable(onClick = onClick)
+    val frame = clipRadius?.let { clickable.clip(RoundedCornerShape(it)) } ?: clickable
+    Box(frame, contentAlignment = Alignment.Center) {
+        if (image == null) {
             Text(stringResource(Res.string.image_placeholder), fontSize = placeholderSize.value.sp)
-            RemoteImageTopStartLabel(
-                label = topStartLabel,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
-            RemoteImageTopEndActionChip(
-                onClick = onTopEndAction,
-                contentDescription = topEndActionContentDescription,
-                isLoading = isTopEndActionLoading,
-                modifier = Modifier.align(Alignment.TopEnd),
+        } else {
+            RemoteImageContent(
+                url = image.url.toAbsoluteImageUrl(koinInject<ApiBaseUrl>().value),
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
             )
         }
-    } else {
-        PlatformRemoteImage(
-            url = image.url.toAbsoluteImageUrl(baseUrl),
-            contentDescription = contentDescription,
-            modifier = imageModifier,
-            contentScale = contentScale,
-            onClick = onClick,
-            onRemove = onRemove,
-            clipRadius = clipRadius,
-            topStartLabel = topStartLabel,
-            onTopEndAction = onTopEndAction,
-            topEndActionContentDescription = topEndActionContentDescription,
-            isTopEndActionLoading = isTopEndActionLoading,
+        RemoteImageTopStartLabel(
+            label = topStartLabel,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+        RemoteImageTopEndActionChip(
+            onClick = onTopEndAction,
+            contentDescription = topEndActionContentDescription,
+            isLoading = isTopEndActionLoading,
+            modifier = Modifier.align(Alignment.TopEnd),
         )
     }
 }
 
 @Composable
-internal fun RemoteImageTopStartLabel(label: String?, modifier: Modifier = Modifier) {
+private fun RemoteImageTopStartLabel(label: String?, modifier: Modifier = Modifier) {
     label ?: return
     Surface(
         modifier = modifier.padding(16.dp).height(36.dp),
@@ -125,7 +119,7 @@ internal fun RemoteImageTopStartLabel(label: String?, modifier: Modifier = Modif
 }
 
 @Composable
-internal fun RemoteImageTopEndActionChip(
+private fun RemoteImageTopEndActionChip(
     onClick: (() -> Unit)?,
     contentDescription: String?,
     isLoading: Boolean,
@@ -169,23 +163,15 @@ fun PickedImagePreview(
     modifier: Modifier = Modifier.fillMaxWidth().height(160.dp),
     contentDescription: String? = null,
     contentScale: ContentScale = ContentScale.Fit,
-    onRemove: (() -> Unit)? = null,
 ) {
     val sourceUrl = image.sourceUrl
     if (image.bytes == null && sourceUrl?.startsWith("http") == true) {
         val baseUrl = koinInject<ApiBaseUrl>().value
-        PlatformRemoteImage(
+        RemoteImageContent(
             url = imagePreviewUrl(baseUrl, sourceUrl),
             contentDescription = contentDescription,
             modifier = modifier.background(CreamBackground),
             contentScale = contentScale,
-            onClick = null,
-            onRemove = onRemove,
-            clipRadius = null,
-            topStartLabel = null,
-            onTopEndAction = null,
-            topEndActionContentDescription = null,
-            isTopEndActionLoading = false,
         )
     } else {
         AsyncImage(
@@ -205,14 +191,27 @@ fun String.toAbsoluteImageUrl(baseUrl: String): String =
     }
 
 @Composable
-internal fun RemoteImageContent(
-    model: ImageRequest,
+private fun RemoteImageContent(
+    url: String,
     contentDescription: String?,
     modifier: Modifier,
     contentScale: ContentScale,
 ) {
     val sizeResolver = rememberConstraintsSizeResolver()
-    val request = remember(model, sizeResolver) { model.newBuilder().size(sizeResolver).build() }
+    val context = LocalPlatformContext.current
+    val authHeader = url.mediaAuthorizationHeader()
+    val request =
+        remember(context, url, authHeader, sizeResolver) {
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(sizeResolver)
+                .apply {
+                    authHeader?.let {
+                        httpHeaders(NetworkHeaders.Builder().set("Authorization", it).build())
+                    }
+                }
+                .build()
+        }
     val painter = rememberAsyncImagePainter(request, contentScale = contentScale)
     val state by painter.state.collectAsState()
     Box(modifier.then(sizeResolver), contentAlignment = Alignment.Center) {
@@ -233,7 +232,7 @@ internal fun RemoteImageContent(
 }
 
 @Composable
-internal fun String.mediaAuthorizationHeader(): String? {
+private fun String.mediaAuthorizationHeader(): String? {
     val baseUrl = koinInject<ApiBaseUrl>().value.trimEnd('/')
     val protectedImage =
         startsWith("$baseUrl/media/images/") ||
@@ -241,18 +240,3 @@ internal fun String.mediaAuthorizationHeader(): String? {
             startsWith("$baseUrl/api/images/preview?")
     return if (protectedImage) ClientAuthStore.authorizationHeaderFor(this) else null
 }
-
-@Composable
-expect fun PlatformRemoteImage(
-    url: String,
-    modifier: Modifier,
-    contentDescription: String?,
-    contentScale: ContentScale,
-    onClick: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null,
-    clipRadius: Dp? = null,
-    topStartLabel: String? = null,
-    onTopEndAction: (() -> Unit)? = null,
-    topEndActionContentDescription: String? = null,
-    isTopEndActionLoading: Boolean = false,
-)

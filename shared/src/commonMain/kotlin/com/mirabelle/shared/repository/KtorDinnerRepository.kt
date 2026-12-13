@@ -12,15 +12,9 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import kotlinx.serialization.json.Json
 
 class KtorDinnerRepository(private val httpClient: HttpClient, private val baseUrl: String) :
     DinnerRepository {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
     override suspend fun getDinners(query: String?): List<DinnerDto> =
         httpClient.get("$baseUrl/api/dinners") { query?.let { parameter("q", it) } }.body()
 

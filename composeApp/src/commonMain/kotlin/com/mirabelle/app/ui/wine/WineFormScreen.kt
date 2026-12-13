@@ -7,11 +7,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -47,13 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mirabelle.app.i18n.LanguageState
 import com.mirabelle.app.i18n.asString
-import com.mirabelle.app.images.EditableImage
 import com.mirabelle.app.images.ImageUrlImportDialog
 import com.mirabelle.app.images.PickedImage
 import com.mirabelle.app.images.rememberImagePickerLauncher
@@ -70,13 +66,11 @@ import com.mirabelle.app.ui.components.AiEnrichmentReviewDialog
 import com.mirabelle.app.ui.components.AiFillButton
 import com.mirabelle.app.ui.components.EditorialFormSection
 import com.mirabelle.app.ui.components.EnrichmentChange
-import com.mirabelle.app.ui.components.PickedImagePreview
 import com.mirabelle.app.ui.components.RatingPicker
-import com.mirabelle.app.ui.components.RemoteImage
 import com.mirabelle.app.ui.components.SectionBand
 import com.mirabelle.app.ui.forms.EditorialFormScaffold
 import com.mirabelle.app.ui.forms.EditorialTextField
-import com.mirabelle.app.ui.forms.ImageRemoveOverlayButton
+import com.mirabelle.app.ui.forms.HeroPhotoFrame
 import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.app.ui.forms.rememberFormViewModelKey
 import com.mirabelle.shared.dto.WineEnrichmentResponseDto
@@ -468,14 +462,6 @@ private fun WineHeroPhotoEditor(
         ImageUrlImportDialog(onDismiss = { showUrlDialog = false }, onPicked = onPicked)
     }
 
-    val hasImage = state.image != null
-    val height =
-        when {
-            hasImage && compact -> 230.dp
-            hasImage -> 310.dp
-            compact -> 150.dp
-            else -> 172.dp
-        }
     val actions: @Composable () -> Unit = {
         PhotoActionChip(
             label = stringResource(Res.string.action_choose_image),
@@ -523,77 +509,8 @@ private fun WineHeroPhotoEditor(
             )
         }
     }
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().height(height),
-            shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
-            color = CreamBackground,
-            border = BorderStroke(1.dp, BorderRule),
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                EditableWineHeroImage(
-                    image = state.image,
-                    type = state.type,
-                    color = state.color,
-                    modifier = Modifier.fillMaxSize(),
-                    onRemove = onRemove,
-                )
-                if (state.image != null) {
-                    ImageRemoveOverlayButton(
-                        onClick = onRemove,
-                        modifier =
-                            Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
-                    )
-                }
-                if (!compact) {
-                    Row(
-                        modifier =
-                            Modifier.align(Alignment.BottomStart)
-                                .padding(if (compact) 12.dp else 16.dp)
-                                .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        actions()
-                    }
-                }
-            }
-        }
-        if (compact) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                actions()
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditableWineHeroImage(
-    image: EditableImage?,
-    type: String,
-    color: String,
-    modifier: Modifier,
-    onRemove: (() -> Unit)? = null,
-) {
-    when {
-        image?.picked != null ->
-            PickedImagePreview(
-                image = image.picked,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                onRemove = onRemove,
-            )
-        image?.existing != null ->
-            RemoteImage(
-                image = image.existing,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                onRemove = onRemove,
-            )
-        else -> WineHeroPlaceholder(type = type, color = color, modifier = modifier)
+    HeroPhotoFrame(state.image, compact, onRemove, actions) {
+        WineHeroPlaceholder(type = state.type, color = state.color, modifier = it)
     }
 }
 

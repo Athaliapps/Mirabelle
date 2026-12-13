@@ -10,8 +10,6 @@
     <string name="nav_cocktails">Cócteles</string>
     <string name="nav_dinners">Cenas</string>
     <string name="nav_settings">Ajustes</string>
-    <string name="title_recipe_details">Detalles de la receta</string>
-    <string name="title_wine_details">Detalles del vino</string>
     <string name="title_new_recipe">Nueva receta</string>
     <string name="title_edit_recipe">Editar receta</string>
     <string name="title_new_wine">Nuevo vino</string>
@@ -40,13 +38,11 @@
     <string name="action_retry">Reintentar</string>
     <string name="action_add">Añadir</string>
     <string name="action_done">Listo</string>
-    <string name="action_finish">Terminar</string>
     <string name="action_cook">Cocinar</string>
     <string name="action_add_to_shopping">Añadir a la lista de compras</string>
     <string name="action_edit_dinner">Editar</string>
     <string name="action_edit">Editar</string>
     <string name="action_merge">Fusionar</string>
-    <string name="action_clear_checked">Borrar marcados</string>
     <string name="action_clear_bought">Quitar comprados</string>
     <string name="action_clear_shopping_list">Vaciar lista</string>
     <string name="action_import">Importar</string>
@@ -56,9 +52,6 @@
     <string name="action_scanning">Escaneando...</string>
     <string name="action_add_this_wine">Añadir este vino</string>
     <string name="action_apply_suggestions">Aplicar sugerencias</string>
-    <string name="action_ask_your_ai">Preguntar a tu IA</string>
-    <string name="action_copy_prompt">Copiar prompt</string>
-    <string name="action_review_json">Revisar JSON</string>
     <string name="action_export_archive">Exportar archivo</string>
     <string name="action_import_archive">Importar archivo</string>
     <string name="action_logout">Cerrar sesión</string>
@@ -68,11 +61,8 @@
     <string name="action_use_image_url">Usar URL de imagen</string>
     <string name="cooking_active_step">Paso activo</string>
     <string name="cooking_no_steps">No hay pasos</string>
-    <string name="cooking_completed">Completado</string>
-    <string name="cooking_ready">Listo</string>
     <string name="cooking_hide">Ocultar</string>
     <string name="cooking_previous_step">Anterior</string>
-    <string name="cooking_mark_step">Marcar</string>
     <string name="cooking_next_step">Siguiente</string>
     <string name="cooking_extras">Extras</string>
     <string name="cooking_course_label">Plato %1$s</string>
@@ -181,7 +171,6 @@
     <string name="recipe_detail_cooking_steps">Pasos de cocina</string>
     <string name="recipe_wine_pairing_notes">Notas de maridaje</string>
     <string name="recipe_wine_pairing_notes_hint">Añade estilos de vino, uvas, regiones o botellas que combinen con este plato.</string>
-    <string name="recipe_wine_pairing_saved">Notas de maridaje guardadas</string>
     <string name="rating_to_test">Por probar</string>
 
     <string name="recipe_error_delete">No se pudo eliminar la receta: %1$s</string>
@@ -197,7 +186,6 @@
     <string name="validation_add_ingredient">Añade un ingrediente</string>
     <string name="validation_add_step">Añade un paso</string>
 
-    <string name="servings_label">Raciones</string>
     <string name="a11y_go_back">Volver</string>
     <string name="a11y_decrease_servings">Reducir raciones</string>
     <string name="a11y_increase_servings">Aumentar raciones</string>
@@ -206,8 +194,6 @@
     <string name="shopping_empty_hint">Toca Editar arriba para elegir recetas o vinos</string>
     <string name="shopping_no_recipes_selected">No hay recetas seleccionadas</string>
     <string name="shopping_no_wines_selected">No hay vinos seleccionados</string>
-    <string name="shopping_mode_merged">Combinado</string>
-    <string name="shopping_mode_per_recipe">Por receta</string>
     <string name="shopping_add_item_placeholder">Añadir un artículo...</string>
     <string name="shopping_progress">%1$s de %2$s artículos</string>
     <string name="shopping_error_load">No se pudo cargar: %1$s</string>
@@ -220,7 +206,6 @@
     <string name="shopping_summary_bought">comprados</string>
     <string name="shopping_summary_recipes">recetas</string>
     <string name="shopping_summary_wines">vinos</string>
-    <string name="shopping_grouped_by_recipe">Agrupado por receta</string>
     <string name="shopping_grouped_by_ingredient">Agrupado por ingrediente</string>
     <string name="shopping_wines_for_dinner">Vinos para la comida</string>
     <string name="shopping_setup_title">Preparar la lista</string>
@@ -242,7 +227,6 @@
     <string name="dinner_summary_servings">%1$s raciones</string>
     <string name="dinner_summary_recipes">%1$s recetas</string>
     <string name="dinner_summary_wines">%1$s maridajes</string>
-    <string name="dinner_summary_wine_title">Maridaje de vinos</string>
     <string name="dinner_summary_pairings_title">Maridajes</string>
     <string name="dinner_summary_drinks_title">Bebidas</string>
     <string name="dinner_card_wines">%1$s maridajes</string>
@@ -263,7 +247,6 @@
     <string name="wine_error_add_to_shopping">No se pudo añadir a la lista de compras: %1$s</string>
     <string name="wine_added_to_shopping">Añadido a la lista de compras</string>
     <string name="wine_error_enrich">No se pudo rellenar el vino con IA: %1$s</string>
-    <string name="wine_error_enrich_json">No se pudo leer el JSON de IA pegado.</string>
     <string name="wine_enrich_validation">Introduce un nombre de vino o productor antes de usar el autorrelleno con IA.</string>
     <string name="wine_enrich_review_title">Revisar sugerencias de IA</string>
     <string name="wine_enrich_review_confidence">Confianza: %1$s</string>
@@ -278,23 +261,6 @@
     <string name="wine_photo_candidate_confidence">Confianza: %1$s</string>
     <string name="wine_photo_candidate_evidence">Evidencias</string>
     <string name="wine_photo_candidate_warnings">Advertencias</string>
-    <string name="wine_manual_ai_title">Preguntar a tu IA</string>
-    <string name="wine_manual_ai_prompt_copied">Prompt copiado. Pégalo en tu asistente de IA y luego pega aquí la respuesta JSON.</string>
-    <string name="wine_manual_ai_json_label">Respuesta JSON de la IA</string>
-    <string name="wine_manual_ai_prompt"><![CDATA[Enriquece esta ficha de vino de Mirabelle.
-
-Devuelve únicamente un objeto JSON. No lo envuelvas en Markdown.
-Usa solo estos valores para el tipo de vino: red, white, rose, sparkling.
-Usa puntuaciones organolépticas enteras de 0 a 5.
-Escribe los campos de texto sugeridos en español.
-Deja los campos inciertos como null y añade una advertencia breve.
-No incluyas rating, image ni color.
-
-Valores actuales del formulario de vino:
-%1$s
-
-Forma JSON esperada:
-%2$s]]></string>
     <string name="wine_unspecified_region">Región sin especificar</string>
     <string name="wine_unspecified_vintage">Añada sin especificar</string>
 
@@ -332,7 +298,6 @@ Forma JSON esperada:
 
     <string name="validation_name_required_short">Nombre obligatorio</string>
     <string name="validation_producer_required">Productor obligatorio</string>
-    <string name="validation_region_required">Región obligatoria</string>
     <string name="validation_country_required">País obligatorio</string>
     <string name="validation_color_hex">Usa #RRGGBB</string>
 
@@ -348,10 +313,6 @@ Forma JSON esperada:
     <string name="error_title_server">No se pudo conectar con el servidor</string>
     <string name="error_generic">Error</string>
 
-    <plurals name="items_count">
-        <item quantity="one">%1$s artículo</item>
-        <item quantity="other">%1$s artículos</item>
-    </plurals>
     <plurals name="bottles_count">
         <item quantity="one">%1$s botella</item>
         <item quantity="other">%1$s botellas</item>

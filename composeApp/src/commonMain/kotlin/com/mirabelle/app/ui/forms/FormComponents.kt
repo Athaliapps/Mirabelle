@@ -384,14 +384,12 @@ fun EditableImagePreview(
                         image = image.picked,
                         modifier = Modifier.fillMaxSize().clip(shape),
                         contentScale = ContentScale.Fit,
-                        onRemove = onRemove,
                     )
                 image?.existing != null ->
                     RemoteImage(
                         image = image.existing,
                         modifier = Modifier.fillMaxSize().clip(shape),
                         contentScale = ContentScale.Fit,
-                        onRemove = onRemove,
                     )
                 else ->
                     Surface(shape = CircleShape, color = accentColor) {

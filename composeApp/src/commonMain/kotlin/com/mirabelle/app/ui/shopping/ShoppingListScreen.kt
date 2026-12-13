@@ -1164,13 +1164,13 @@ private fun SelectedWineBottlesRow(
 }
 
 @Composable
-private fun WineSelectorRow(
-    wine: WineDto,
-    selection: SelectedWineDto?,
-    onWineToggled: (String) -> Unit,
-    onBottlesChanged: (String, Int) -> Unit,
+private fun ShoppingSelectorRow(
+    name: String,
+    isSelected: Boolean,
+    onToggle: () -> Unit,
+    subtitle: String? = null,
+    trailing: @Composable () -> Unit = {},
 ) {
-    val isSelected = selection != null
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -1187,35 +1187,43 @@ private fun WineSelectorRow(
     ) {
         Checkbox(
             checked = isSelected,
-            onCheckedChange = { onWineToggled(wine.id) },
+            onCheckedChange = { onToggle() },
             colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = BorderRule),
         )
         Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f).clickable { onWineToggled(wine.id) }) {
+        Column(modifier = Modifier.weight(1f).clickable(onClick = onToggle)) {
             Text(
-                wine.name,
+                name,
                 fontSize = 14.sp,
                 color = InkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                wine.producer,
-                fontSize = 11.sp,
-                color = InkTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (subtitle != null)
+                Text(
+                    subtitle,
+                    fontSize = 11.sp,
+                    color = InkTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
         }
+        trailing()
+    }
+}
+
+@Composable
+private fun WineSelectorRow(
+    wine: WineDto,
+    selection: SelectedWineDto?,
+    onWineToggled: (String) -> Unit,
+    onBottlesChanged: (String, Int) -> Unit,
+) {
+    ShoppingSelectorRow(wine.name, selection != null, { onWineToggled(wine.id) }, wine.producer) {
         if (selection != null) {
-            ServingsStepper(
-                servings = selection.bottles,
-                onChange = { onBottlesChanged(wine.id, it) },
-            )
-        } else {
-            if (wine.vintage.isNotBlank()) {
-                Text(wine.vintage, fontSize = 12.sp, color = InkTertiary)
-            }
+            ServingsStepper(selection.bottles) { onBottlesChanged(wine.id, it) }
+        } else if (wine.vintage.isNotBlank()) {
+            Text(wine.vintage, fontSize = 12.sp, color = InkTertiary)
         }
     }
 }
@@ -1227,40 +1235,9 @@ private fun RecipeSelectorRow(
     onRecipeToggled: (String) -> Unit,
     onServingsChanged: (String, Int) -> Unit,
 ) {
-    val isSelected = selection != null
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (isSelected) AccentLight else Color.Transparent)
-                .border(
-                    width = 1.dp,
-                    color = if (isSelected) Accent else BorderRule,
-                    shape = RoundedCornerShape(10.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = isSelected,
-            onCheckedChange = { onRecipeToggled(recipe.id) },
-            colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = BorderRule),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            recipe.name,
-            fontSize = 14.sp,
-            color = InkPrimary,
-            modifier = Modifier.weight(1f).clickable { onRecipeToggled(recipe.id) },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    ShoppingSelectorRow(recipe.name, selection != null, { onRecipeToggled(recipe.id) }) {
         if (selection != null) {
-            ServingsStepper(
-                servings = selection.servings,
-                onChange = { onServingsChanged(recipe.id, it) },
-            )
+            ServingsStepper(selection.servings) { onServingsChanged(recipe.id, it) }
         }
     }
 }
@@ -1271,37 +1248,7 @@ private fun CocktailSelectorRow(
     selection: SelectedCocktailDto?,
     onCocktailToggled: (String) -> Unit,
 ) {
-    val isSelected = selection != null
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (isSelected) AccentLight else Color.Transparent)
-                .border(
-                    width = 1.dp,
-                    color = if (isSelected) Accent else BorderRule,
-                    shape = RoundedCornerShape(10.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = isSelected,
-            onCheckedChange = { onCocktailToggled(cocktail.id) },
-            colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = BorderRule),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f).clickable { onCocktailToggled(cocktail.id) }) {
-            Text(
-                cocktail.name,
-                fontSize = 14.sp,
-                color = InkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    ShoppingSelectorRow(cocktail.name, selection != null, { onCocktailToggled(cocktail.id) })
 }
 
 @Composable

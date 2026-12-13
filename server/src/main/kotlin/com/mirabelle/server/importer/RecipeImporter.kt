@@ -6,7 +6,6 @@ import com.mirabelle.shared.dto.RecipeIngredientDto
 import com.mirabelle.shared.dto.RecipeMutationDto
 import com.mirabelle.shared.dto.RecipeStepMutationDto
 import java.time.Duration
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -18,8 +17,6 @@ class RecipeImporter(
     private val importSettingsDao: RecipeImportSettingsDao,
     private val imageSearch: com.mirabelle.server.images.RecipeImageSearchService? = null,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
-
     fun import(url: String): RecipeMutationDto {
         val document = SafeUrlFetcher.fetchHtmlDocument(url, "Mirabelle recipe importer")
 
@@ -48,37 +45,6 @@ class RecipeImporter(
             imageSourceUrl = source.takeIf { candidate != null },
             imageOriginalUrl = image.takeIf { candidate != null },
         )
-    }
-
-    private fun extractJsonLdRecipe(document: Document): JsonObject? =
-        document
-            .select("script[type=application/ld+json]")
-            .asSequence()
-            .mapNotNull { script ->
-                runCatching { json.parseToJsonElement(script.data()) }.getOrNull()
-            }
-            .flatMap { it.recipeCandidates() }
-            .firstOrNull { it.isRecipe() }
-
-    private fun JsonElement.recipeCandidates(): Sequence<JsonObject> =
-        when (this) {
-            is JsonArray -> asSequence().flatMap { it.recipeCandidates() }
-            is JsonObject ->
-                sequence {
-                    yield(this@recipeCandidates)
-                    get("@graph")?.let { graph -> yieldAll(graph.recipeCandidates()) }
-                    get("itemListElement")?.let { items -> yieldAll(items.recipeCandidates()) }
-                }
-            else -> emptySequence()
-        }
-
-    private fun JsonObject.isRecipe(): Boolean {
-        val type = this["@type"] ?: return false
-        return when (type) {
-            is JsonPrimitive -> type.contentOrNull == "Recipe"
-            is JsonArray -> type.any { it.primitiveText() == "Recipe" }
-            else -> false
-        }
     }
 
     private fun JsonObject.toRecipeMutation(): RecipeMutationDto? {
@@ -127,8 +93,6 @@ class RecipeImporter(
             is JsonObject -> text("text") ?: text("name")
             else -> null
         }
-
-    private fun JsonElement.primitiveText(): String? = (this as? JsonPrimitive)?.contentOrNull
 
     private fun JsonObject.totalMinutes(): Int {
         val total = durationMinutes(text("totalTime"))

@@ -62,8 +62,6 @@ object OperationalEvents {
         }
     }
 
-    fun snapshot(): Map<String, Long> = counters.mapValues { it.value.get() }
-
     private fun increment(event: String, outcome: String): Long =
         counters.computeIfAbsent("$event.$outcome") { AtomicLong(0) }.incrementAndGet()
 }

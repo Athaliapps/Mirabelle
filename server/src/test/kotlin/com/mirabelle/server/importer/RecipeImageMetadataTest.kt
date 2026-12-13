@@ -2,9 +2,28 @@ package com.mirabelle.server.importer
 
 import kotlin.test.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.Jsoup
 
 class RecipeImageMetadataTest {
+    @Test
+    fun `importers skip broken scripts and take the first nested recipe`() {
+        val document =
+            Jsoup.parse(
+                """
+                <script type="application/ld+json">{</script>
+                <script type="application/ld+json">
+                [{"@type":"WebPage"},{"@graph":[{"itemListElement":[
+                    {"@type":["Article","Recipe"],"name":"First"},
+                    {"@type":"Recipe","name":"Second"}
+                ]}]}]
+                </script>
+                """
+                    .trimIndent()
+            )
+        assertEquals(JsonPrimitive("First"), extractJsonLdRecipe(document)?.get("name"))
+    }
+
     @Test
     fun `JSON LD variants resolve against fetched page`() {
         val document =

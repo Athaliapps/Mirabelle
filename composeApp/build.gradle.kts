@@ -40,14 +40,12 @@ kotlin {
             implementation(projects.shared)
             implementation(projects.brandTokens)
 
-            // Compose (deprecated aliases, still functional)
             implementation(libs.runtime)
             implementation(libs.foundation)
             implementation(libs.ui)
             implementation(libs.material3)
             implementation(libs.material.icons.extended)
             implementation(compose.components.resources)
-            implementation(libs.compose.ui.tooling.preview)
             implementation(libs.coil.compose)
             implementation(libs.coil.network)
 

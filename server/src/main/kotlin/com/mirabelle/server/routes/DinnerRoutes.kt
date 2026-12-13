@@ -5,7 +5,6 @@ import com.mirabelle.server.db.dao.DinnerDao
 import com.mirabelle.shared.dto.DinnerMutationDto
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.request.receive
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 
@@ -29,67 +28,22 @@ fun Route.dinnerRoutes(dao: DinnerDao, cookingSessionDao: CookingSessionDao) {
         }
 
         post {
-            val dto =
-                try {
-                    call.receive<DinnerMutationDto>()
-                } catch (e: Exception) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            val validationError = dto.validationError()
-            if (validationError != null) {
-                return@post call.respond(
-                    HttpStatusCode.BadRequest,
-                    mapOf("error" to validationError),
-                )
+            call.handleMutation(DinnerMutationDto::validationError, dao::insert) {
+                call.respond(HttpStatusCode.Created, it)
             }
-            val inserted =
-                try {
-                    dao.insert(dto)
-                } catch (e: IllegalArgumentException) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            call.respond(HttpStatusCode.Created, inserted)
         }
 
         put("{id}") {
             val id =
                 call.parameters["id"]
                     ?: return@put call.respondText("Missing id", status = HttpStatusCode.BadRequest)
-            val dto =
-                try {
-                    call.receive<DinnerMutationDto>()
-                } catch (e: Exception) {
-                    return@put call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
+            call.handleMutation(DinnerMutationDto::validationError, { dao.update(id, it) }) {
+                updated ->
+                if (updated == null) {
+                    call.respondText("Dinner not found", status = HttpStatusCode.NotFound)
+                } else {
+                    call.respond(updated)
                 }
-            val validationError = dto.validationError()
-            if (validationError != null) {
-                return@put call.respond(
-                    HttpStatusCode.BadRequest,
-                    mapOf("error" to validationError),
-                )
-            }
-            val updated =
-                try {
-                    dao.update(id, dto)
-                } catch (e: IllegalArgumentException) {
-                    return@put call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            if (updated == null) {
-                call.respondText("Dinner not found", status = HttpStatusCode.NotFound)
-            } else {
-                call.respond(updated)
             }
         }
 

@@ -10,8 +10,6 @@
     <string name="nav_cocktails">Cocktails</string>
     <string name="nav_dinners">Dinners</string>
     <string name="nav_settings">Settings</string>
-    <string name="title_recipe_details">Recipe Details</string>
-    <string name="title_wine_details">Wine Details</string>
     <string name="title_new_recipe">New Recipe</string>
     <string name="title_edit_recipe">Edit Recipe</string>
     <string name="title_new_wine">New Wine</string>
@@ -40,11 +38,9 @@
     <string name="action_retry">Retry</string>
     <string name="action_add">Add</string>
     <string name="action_done">Done</string>
-    <string name="action_finish">Finish</string>
     <string name="action_cook">Cook</string>
     <string name="action_edit">Edit</string>
     <string name="action_merge">Merge</string>
-    <string name="action_clear_checked">Clear checked</string>
     <string name="action_clear_bought">Remove bought</string>
     <string name="action_clear_shopping_list">Clear list</string>
     <string name="action_import">Import</string>
@@ -54,9 +50,6 @@
     <string name="action_scanning">Scanning...</string>
     <string name="action_add_this_wine">Add this wine</string>
     <string name="action_apply_suggestions">Apply suggestions</string>
-    <string name="action_ask_your_ai">Ask your AI</string>
-    <string name="action_copy_prompt">Copy prompt</string>
-    <string name="action_review_json">Review JSON</string>
     <string name="action_export_archive">Export archive</string>
     <string name="action_import_archive">Import archive</string>
     <string name="action_logout">Log out</string>
@@ -66,11 +59,8 @@
     <string name="action_use_image_url">Use image URL</string>
     <string name="cooking_active_step">Active step</string>
     <string name="cooking_no_steps">No steps</string>
-    <string name="cooking_completed">Completed</string>
-    <string name="cooking_ready">Ready</string>
     <string name="cooking_hide">Hide</string>
     <string name="cooking_previous_step">Previous</string>
-    <string name="cooking_mark_step">Mark</string>
     <string name="cooking_next_step">Next</string>
     <string name="cooking_extras">Extras</string>
     <string name="cooking_course_label">Course %1$s</string>
@@ -185,7 +175,6 @@
     <string name="recipe_detail_cooking_steps">Cooking steps</string>
     <string name="recipe_wine_pairing_notes">Wine pairing notes</string>
     <string name="recipe_wine_pairing_notes_hint">Add wine styles, grapes, regions, or bottles that would work with this dish.</string>
-    <string name="recipe_wine_pairing_saved">Wine pairing notes saved</string>
     <string name="rating_to_test">To test</string>
 
     <string name="recipe_error_delete">Could not delete recipe: %1$s</string>
@@ -202,7 +191,6 @@
     <string name="validation_add_ingredient">Add an ingredient</string>
     <string name="validation_add_step">Add a step</string>
 
-    <string name="servings_label">Servings</string>
     <string name="a11y_go_back">Go back</string>
     <string name="a11y_decrease_servings">Decrease servings</string>
     <string name="a11y_increase_servings">Increase servings</string>
@@ -212,8 +200,6 @@
     <string name="shopping_no_recipes_selected">No recipes selected</string>
     <string name="shopping_no_cocktails_selected">No cocktails selected</string>
     <string name="shopping_no_wines_selected">No wines selected</string>
-    <string name="shopping_mode_merged">Merged</string>
-    <string name="shopping_mode_per_recipe">Per recipe</string>
     <string name="shopping_add_item_placeholder">Add an item...</string>
     <string name="shopping_progress">%1$s of %2$s items</string>
     <string name="shopping_error_load">Could not load: %1$s</string>
@@ -227,7 +213,6 @@
     <string name="shopping_summary_recipes">recipes</string>
     <string name="shopping_summary_cocktails">cocktails</string>
     <string name="shopping_summary_wines">wines</string>
-    <string name="shopping_grouped_by_recipe">Grouped by recipe</string>
     <string name="shopping_grouped_by_source">Grouped by source</string>
     <string name="shopping_grouped_by_ingredient">Grouped by ingredient</string>
     <string name="shopping_wines_for_dinner">Wines for dinner</string>
@@ -246,7 +231,6 @@
     <string name="wine_error_add_to_shopping">Could not add to shopping list: %1$s</string>
     <string name="wine_added_to_shopping">Added to shopping list</string>
     <string name="wine_error_enrich">Could not fill wine with AI: %1$s</string>
-    <string name="wine_error_enrich_json">Could not read the pasted AI JSON.</string>
     <string name="wine_enrich_validation">Enter a wine name or producer before using AI autofill.</string>
     <string name="wine_enrich_review_title">Review AI suggestions</string>
     <string name="wine_enrich_review_confidence">Confidence: %1$s</string>
@@ -261,23 +245,6 @@
     <string name="wine_photo_candidate_confidence">Confidence: %1$s</string>
     <string name="wine_photo_candidate_evidence">Evidence</string>
     <string name="wine_photo_candidate_warnings">Warnings</string>
-    <string name="wine_manual_ai_title">Ask your AI</string>
-    <string name="wine_manual_ai_prompt_copied">Prompt copied. Paste it into your AI assistant, then paste the JSON response here.</string>
-    <string name="wine_manual_ai_json_label">AI JSON response</string>
-    <string name="wine_manual_ai_prompt"><![CDATA[Enrich this Mirabelle wine record.
-
-Return only a JSON object. Do not wrap it in Markdown.
-Use only these wine type values: red, white, rose, sparkling.
-Use integer organoleptic scores from 0 to 5.
-Write suggested text fields in English.
-Leave uncertain fields as null and add a short warning.
-Do not include rating, image, or color.
-
-Current wine form values:
-%1$s
-
-Expected JSON shape:
-%2$s]]></string>
     <string name="wine_unspecified_region">Unspecified region</string>
     <string name="wine_unspecified_vintage">Unspecified vintage</string>
 
@@ -335,7 +302,6 @@ Expected JSON shape:
 
     <string name="validation_name_required_short">Name required</string>
     <string name="validation_producer_required">Producer required</string>
-    <string name="validation_region_required">Region required</string>
     <string name="validation_country_required">Country required</string>
     <string name="validation_color_hex">Use #RRGGBB</string>
 
@@ -351,10 +317,6 @@ Expected JSON shape:
     <string name="error_title_server">Could not reach server</string>
     <string name="error_generic">Error</string>
 
-    <plurals name="items_count">
-        <item quantity="one">%1$s item</item>
-        <item quantity="other">%1$s items</item>
-    </plurals>
     <plurals name="bottles_count">
         <item quantity="one">%1$s bottle</item>
         <item quantity="other">%1$s bottles</item>
@@ -367,13 +329,9 @@ Expected JSON shape:
     <string name="action_new_dinner">New dinner</string>
     <string name="action_edit_dinner">Edit</string>
     <string name="action_add_to_shopping">Add to shopping list</string>
-    <string name="action_pair_wine">Pair a wine</string>
-    <string name="action_change_wine">Change wine</string>
-    <string name="action_remove_wine">Remove wine</string>
     <string name="action_add_wine_pairing">Add wine</string>
     <string name="action_add_drink_pairing">Add drink</string>
     <string name="action_remove_pairing">Remove pairing</string>
-    <string name="action_pick_recipe">Pick a recipe</string>
     <string name="dinner_search_placeholder">Search dinners...</string>
     <string name="dinners_empty_title">No dinners yet</string>
     <string name="dinners_empty_hint">Plan your first dinner by combining a few recipes.</string>
@@ -393,14 +351,10 @@ Expected JSON shape:
     <string name="dinner_form_wine_pairings_label">Wine pairings</string>
     <string name="dinner_form_drink_pairings_label">Drink pairings</string>
     <string name="dinner_form_no_pairing">No pairing</string>
-    <string name="dinner_form_move_up">Move up</string>
-    <string name="dinner_form_move_down">Move down</string>
-    <string name="dinner_form_remove_course">Remove</string>
     <string name="dinner_meta">%1$s recipes · %2$s servings</string>
     <string name="dinner_summary_servings">%1$s servings</string>
     <string name="dinner_summary_recipes">%1$s recipes</string>
     <string name="dinner_summary_wines">%1$s paired</string>
-    <string name="dinner_summary_wine_title">Wine pairing</string>
     <string name="dinner_summary_pairings_title">Pairings</string>
     <string name="dinner_summary_drinks_title">Drinks</string>
     <string name="dinner_card_wines">%1$s pairings</string>
@@ -413,9 +367,7 @@ Expected JSON shape:
     <string name="dinner_error_add_to_shopping">Could not add to shopping list: %1$s</string>
     <string name="validation_pick_at_least_one_recipe">Add at least one recipe or free item</string>
 
-    <string name="recipe_in_use_title">Recipe is in use</string>
     <string name="recipe_in_use_body">Used in dinner: %1$s</string>
-    <string name="wine_in_use_title">Wine is in use</string>
     <string name="wine_in_use_body">Used in dinner: %1$s</string>
 
     <string name="picker_recipes_title">Choose a recipe</string>

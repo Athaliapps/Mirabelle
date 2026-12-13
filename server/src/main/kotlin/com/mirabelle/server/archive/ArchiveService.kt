@@ -1164,10 +1164,6 @@ internal constructor(
         CookingSessionsTable.selectAll().where { CookingSessionsTable.id eq id }.any()
     }
 
-    private fun imageExists(id: String): Boolean = transaction {
-        ImagesTable.selectAll().where { ImagesTable.id eq id }.any()
-    }
-
     private fun ImportAccumulator.toSummary(): ArchiveImportSummaryDto =
         ArchiveImportSummaryDto(
             createdRecipes = createdRecipes,

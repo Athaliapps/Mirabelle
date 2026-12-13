@@ -99,13 +99,6 @@ class RecipeDao(private val imageStorage: ImageStorage) {
         return getByIdInCurrentTransaction(id)
     }
 
-    fun attachMissingCover(
-        id: String,
-        image: com.mirabelle.shared.dto.ImageDto,
-        pageUrl: String,
-        originalUrl: String,
-    ): Boolean = replaceCover(id, image, pageUrl, originalUrl, null)
-
     fun replaceCover(
         id: String,
         image: com.mirabelle.shared.dto.ImageDto,

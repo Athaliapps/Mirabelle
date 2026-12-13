@@ -9,6 +9,7 @@ origin.
 
 - `:composeApp`: Compose Multiplatform UI for Android, iOS, and Wasm.
 - `:androidApp`: Android application shell.
+- `:brandTokens`: [Shared design values and exported assets](docs/brand-assets.md).
 - `:shared`: DTOs, repositories, Ktor clients, and use cases shared by app targets.
 - `:server`: Ktor REST API, SQLite/Exposed persistence, image storage, auth, archive restore, and
   AI provider mediation.
@@ -30,14 +31,15 @@ Run the Wasm app:
 ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
 ```
 
-Build Android debug:
+Android debug builds use staging. Release builds use production. For the local server on the
+Android emulator (`http://10.0.2.2:8081`), use the development build.
 
 ```shell
-./gradlew :androidApp:assembleDebug
+./gradlew :androidApp:assembleDebug -Pmirabelle.android.environment=development
 ```
 
-Android emulator builds use `http://10.0.2.2:8081` for the local server. For a physical device, pass
-`-Dmirabelle.baseUrl=http://<your-lan-ip>:8081` when launching the app.
+For a custom server, use `-Pmirabelle.android.environment=selfhosted` with
+`-Pmirabelle.android.apiBaseUrl=https://your-server`. See [Android configuration](docs/release-checklist.md#android-release).
 
 Run iOS by opening `iosApp/iosApp.xcodeproj` and selecting the shared `iosApp` scheme.
 Debug uses hosted staging and Release uses production; an explicit local endpoint requires the
@@ -50,24 +52,17 @@ The production verification workflow lives at
 [.github/workflows/production-verification.yml](./.github/workflows/production-verification.yml). It
 runs on pull requests, pushes to `main`, and manual dispatches.
 
-Local production gate:
+Run these checks before release.
 
 ```shell
-./gradlew spotlessCheck :shared:jvmTest :server:test :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :androidApp:assembleDebug --no-daemon
+./gradlew spotlessCheck :brandTokens:jvmTest :brandTokens:exportBrandAssets :shared:jvmTest :server:test :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :androidApp:assembleDebug --no-daemon
 docker build --tag mirabelle:local-verify .
 ```
 
-Faster compiler check while iterating:
+For a quick format and compile check, run this command.
 
 ```shell
 ./gradlew spotlessApply :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :server:compileKotlin --no-daemon
-```
-
-Spotless uses ktfmt:
-
-```shell
-./gradlew spotlessCheck
-./gradlew spotlessApply
 ```
 
 ## Production Deployment
@@ -141,26 +136,12 @@ The default Compose installation starts only Mirabelle. See the
 Release packaging, Android signing, iOS archive requirements, Docker tags, and dependency risk
 tracking are documented in [docs/release-checklist.md](./docs/release-checklist.md).
 
-The remaining Android work is organized into three executable batches in
-[docs/android-release-plan.md](./docs/android-release-plan.md).
-
-Version source of truth:
-
-- `gradle.properties`: `mirabelle.version` as manually maintained `major.minor`
-- CI/release packaging: append the build number in the release workspace to produce
-  `major.minor.build`
-- Android build number: `mirabelle.android.versionCode` or `MIRABELLE_ANDROID_VERSION_CODE`
+See the [Android acceptance record](docs/android-delivery-acceptance.md) for device checks and
+[signing recovery](docs/android-signing-recovery.md) for key recovery.
 
 Docker consumers set `MIRABELLE_DOCKER_IMAGE` to the full published image reference, for example
 `registry.gitlab.com/athaliar/mirabelle:0.2.143`. GitLab CI publishes versioned, commit-SHA, and
 `latest` tags after verification and a container health smoke test.
-
-## Dependency Status
-
-The Compose Multiplatform, Material3, adaptive navigation, and lifecycle coordinates are currently
-pinned to pre-release/snapshot builds because the app targets the current Navigation 3 and Compose
-Multiplatform stack. Before production release, retry stable upgrades and keep the JetBrains Compose
-development repository only while those pre-release artifacts are required.
 
 ## License
 

@@ -95,11 +95,12 @@ class RecipeImageSearchServiceTest {
         val recipe = recipes.insert(input)
         val other = images.insert(upload())
         val service = service {
-            recipes.attachMissingCover(
+            recipes.replaceCover(
                 recipe.id,
                 other,
                 "https://example.org/other",
                 "https://example.org/other.png",
+                expectedImageId = null,
             )
             upload()
         }

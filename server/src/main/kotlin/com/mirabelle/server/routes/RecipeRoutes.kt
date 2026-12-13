@@ -124,69 +124,22 @@ fun Route.recipeRoutes(
         }
 
         post {
-            val dto =
-                try {
-                    call.receive<RecipeMutationDto>()
-                } catch (e: Exception) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            val validationError = dto.validationError()
-            if (validationError != null) {
-                return@post call.respond(
-                    HttpStatusCode.BadRequest,
-                    mapOf("error" to validationError),
-                )
+            call.handleMutation(RecipeMutationDto::validationError, dao::insert) {
+                call.respond(HttpStatusCode.Created, it)
             }
-
-            val inserted =
-                try {
-                    dao.insert(dto)
-                } catch (e: IllegalArgumentException) {
-                    return@post call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            call.respond(HttpStatusCode.Created, inserted)
         }
 
         put("{id}") {
             val id =
                 call.parameters["id"]
                     ?: return@put call.respondText("Missing id", status = HttpStatusCode.BadRequest)
-            val dto =
-                try {
-                    call.receive<RecipeMutationDto>()
-                } catch (e: Exception) {
-                    return@put call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
+            call.handleMutation(RecipeMutationDto::validationError, { dao.update(id, it) }) {
+                updated ->
+                if (updated == null) {
+                    call.respondText("Recipe not found", status = HttpStatusCode.NotFound)
+                } else {
+                    call.respond(updated)
                 }
-            val validationError = dto.validationError()
-            if (validationError != null) {
-                return@put call.respond(
-                    HttpStatusCode.BadRequest,
-                    mapOf("error" to validationError),
-                )
-            }
-
-            val updated =
-                try {
-                    dao.update(id, dto)
-                } catch (e: IllegalArgumentException) {
-                    return@put call.respond(
-                        HttpStatusCode.BadRequest,
-                        mapOf("error" to e.message.orEmpty()),
-                    )
-                }
-            if (updated == null) {
-                call.respondText("Recipe not found", status = HttpStatusCode.NotFound)
-            } else {
-                call.respond(updated)
             }
         }
 

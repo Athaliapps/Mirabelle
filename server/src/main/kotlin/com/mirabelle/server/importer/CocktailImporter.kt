@@ -14,17 +14,14 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import org.jsoup.nodes.Document
 
 class CocktailImporter(private val measurementTokens: () -> Set<String>) {
     constructor(
         importSettingsDao: RecipeImportSettingsDao
     ) : this(importSettingsDao::measurementTokenValues)
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     fun import(url: String): CocktailImportResultDto {
-        val uri = url.toHttpUri()
+        val uri = OutboundUrlGuard.validateHttpUrl(url)
         val document =
             SafeUrlFetcher.fetchHtmlDocument(uri.toString(), "Mirabelle cocktail importer")
         val recipe =
@@ -36,48 +33,11 @@ class CocktailImporter(private val measurementTokens: () -> Set<String>) {
 
     internal fun importJsonLd(jsonLd: String, baseUrl: String? = null): CocktailImportResultDto {
         val recipe =
-            runCatching { json.parseToJsonElement(jsonLd) }
+            runCatching { Json.parseToJsonElement(jsonLd) }
                 .getOrElse { throw IllegalArgumentException("Malformed JSON-LD") }
-                .recipeCandidates()
-                .firstOrNull { it.isRecipe() }
-                ?: throw IllegalArgumentException("No recipe metadata found")
+                .firstRecipe() ?: throw IllegalArgumentException("No recipe metadata found")
         return recipe.toCocktailImportResult(baseUri = baseUrl.toImportBaseUri())
             ?: throw IllegalArgumentException("Recipe metadata is missing ingredients or steps")
-    }
-
-    private fun String.toHttpUri(): URI {
-        return OutboundUrlGuard.validateHttpUrl(this)
-    }
-
-    private fun extractJsonLdRecipe(document: Document): JsonObject? =
-        document
-            .select("script[type=application/ld+json]")
-            .asSequence()
-            .mapNotNull { script ->
-                runCatching { json.parseToJsonElement(script.data()) }.getOrNull()
-            }
-            .flatMap { it.recipeCandidates() }
-            .firstOrNull { it.isRecipe() }
-
-    private fun JsonElement.recipeCandidates(): Sequence<JsonObject> =
-        when (this) {
-            is JsonArray -> asSequence().flatMap { it.recipeCandidates() }
-            is JsonObject ->
-                sequence {
-                    yield(this@recipeCandidates)
-                    get("@graph")?.let { graph -> yieldAll(graph.recipeCandidates()) }
-                    get("itemListElement")?.let { items -> yieldAll(items.recipeCandidates()) }
-                }
-            else -> emptySequence()
-        }
-
-    private fun JsonObject.isRecipe(): Boolean {
-        val type = this["@type"] ?: return false
-        return when (type) {
-            is JsonPrimitive -> type.contentOrNull == "Recipe"
-            is JsonArray -> type.any { it.primitiveText() == "Recipe" }
-            else -> false
-        }
     }
 
     private fun JsonObject.toCocktailImportResult(baseUri: URI? = null): CocktailImportResultDto? {
@@ -130,8 +90,6 @@ class CocktailImporter(private val measurementTokens: () -> Set<String>) {
             is JsonObject -> text("text") ?: text("name") ?: text("url")
             else -> null
         }
-
-    private fun JsonElement.primitiveText(): String? = (this as? JsonPrimitive)?.contentOrNull
 
     private fun JsonObject.firstImageUrl(baseUri: URI?): String? =
         when (val value = get("image")) {

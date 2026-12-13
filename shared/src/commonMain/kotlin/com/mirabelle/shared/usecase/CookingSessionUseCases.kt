@@ -13,24 +13,9 @@ class StartCookingSessionUseCase(private val repository: CookingSessionRepositor
         )
 }
 
-class GetCookingSessionUseCase(private val repository: CookingSessionRepository) {
-    suspend operator fun invoke(id: String): CookingSessionDto = repository.getSession(id)
-}
-
-class GetActiveCookingSessionUseCase(private val repository: CookingSessionRepository) {
-    suspend operator fun invoke(source: CookingSessionSourceDto): CookingSessionDto =
-        repository.getActiveSession(source)
-}
-
 class UpdateCookingProgressUseCase(private val repository: CookingSessionRepository) {
     suspend operator fun invoke(
         id: String,
         request: UpdateCookingProgressRequestDto,
     ): CookingSessionDto = repository.updateSession(id, request)
-}
-
-class DeleteCookingSessionUseCase(private val repository: CookingSessionRepository) {
-    suspend operator fun invoke(id: String) {
-        repository.deleteSession(id)
-    }
 }

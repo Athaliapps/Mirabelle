@@ -9,48 +9,14 @@ server.
 Install a recent JDK compatible with the Gradle wrapper, Android Studio for
 Android work, and Xcode for iOS work on macOS.
 
-Start the local server:
+Follow [local development](README.md#local-development) to run the server and clients.
+Check [Android environment selection](docs/release-checklist.md#android-release) before building.
+Debug uses staging by default.
 
-```shell
-./gradlew :server:run
-```
+## Formatting and verification
 
-Run the Wasm app:
-
-```shell
-./gradlew :composeApp:wasmJsBrowserDevelopmentRun
-```
-
-Android emulator builds use `http://10.0.2.2:8081` for the local server. For a
-physical device, pass `-Dmirabelle.baseUrl=http://<your-lan-ip>:8081` when
-launching the app.
-
-## Formatting
-
-Spotless and ktfmt are the source of truth for formatting.
-
-```shell
-./gradlew spotlessApply
-./gradlew spotlessCheck
-```
-
-Run `spotlessApply` before opening a pull request.
-
-## Tests And Verification
-
-Use the full production gate before larger changes:
-
-```shell
-./gradlew spotlessCheck :shared:jvmTest :server:test :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :androidApp:assembleDebug --no-daemon
-docker build --tag mirabelle:local-verify .
-```
-
-For smaller UI/server iterations, this compiler check is usually enough before
-the final gate:
-
-```shell
-./gradlew spotlessApply :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs :server:compileKotlin --no-daemon
-```
+Run `./gradlew spotlessApply` before a commit or pull request. Spotless uses ktfmt.
+Use the [compiler and production checks](README.md#verification) for the changes you make.
 
 On macOS, `./gradlew :shared:allTests` can provide broader native/iOS shared
 test coverage when the native toolchain is available.

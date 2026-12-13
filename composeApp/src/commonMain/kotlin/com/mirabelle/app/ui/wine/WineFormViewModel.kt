@@ -25,8 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.validation_color_hex
 import mirabelle.composeapp.generated.resources.validation_country_required
@@ -35,7 +33,6 @@ import mirabelle.composeapp.generated.resources.validation_producer_required
 import mirabelle.composeapp.generated.resources.wine_enrich_validation
 import mirabelle.composeapp.generated.resources.wine_error_delete
 import mirabelle.composeapp.generated.resources.wine_error_enrich
-import mirabelle.composeapp.generated.resources.wine_error_enrich_json
 import mirabelle.composeapp.generated.resources.wine_error_load_one
 import mirabelle.composeapp.generated.resources.wine_error_save
 import mirabelle.composeapp.generated.resources.wine_in_use_body
@@ -88,12 +85,6 @@ class WineFormViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(WineFormState(isLoading = wineId != null))
     val state: StateFlow<WineFormState> = _state.asStateFlow()
-    private val json = Json {
-        prettyPrint = true
-        isLenient = true
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    }
 
     init {
         load()
@@ -334,37 +325,6 @@ class WineFormViewModel(
         }
     }
 
-    fun manualAiRequestJson(languageCode: String = "en"): String {
-        val current = _state.value
-        val request =
-            WineEnrichmentRequestDto(
-                language = languageCode,
-                name = current.name.trim(),
-                producer = current.producer.trim(),
-                region = current.region.trim(),
-                country = current.country.trim(),
-                type = current.type,
-                vintage = current.vintage.trim(),
-                nose = current.nose.trim(),
-                palate = current.palate.trim(),
-                pairings = current.pairings.trim(),
-                notes = current.notes.trim(),
-            )
-        return json.encodeToString(request)
-    }
-
-    fun importManualAiJson(rawJson: String): Boolean {
-        val payload = rawJson.extractJsonObject()
-        val suggestion =
-            runCatching { json.decodeFromString<WineEnrichmentResponseDto>(payload) }.getOrNull()
-        if (suggestion == null) {
-            _state.update { it.copy(enrichmentError = UiText(Res.string.wine_error_enrich_json)) }
-            return false
-        }
-        _state.update { it.copy(enrichmentPreview = suggestion, enrichmentError = null) }
-        return true
-    }
-
     fun save() {
         val current = _state.value
         val errors = validate(current)
@@ -581,11 +541,4 @@ class WineFormViewModel(
         }
 
     private val validWineTypes = setOf("red", "white", "rose", "sparkling")
-}
-
-private fun String.extractJsonObject(): String {
-    val trimmed = trim()
-    val start = trimmed.indexOf('{')
-    val end = trimmed.lastIndexOf('}')
-    return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
 }

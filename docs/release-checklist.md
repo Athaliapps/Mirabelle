@@ -19,7 +19,7 @@ Release version inputs:
 Before cutting a release:
 
 1. Set `mirabelle.version` to the target `major.minor`.
-2. Increment `mirabelle.android.versionCode`.
+2. For each Android application ID, choose a version code above the last signed artifact.
 3. Let GitLab CI publish `major.minor.build` from that base and `CI_PIPELINE_IID`.
 4. Deploy the published image tag.
 5. Confirm `/health` reports the same version.
@@ -28,10 +28,10 @@ Before cutting a release:
 
 ## Android Release
 
-Current private candidate: **0.2 / versionCode 3**. See the
+See the
 [15 October acceptance record](android-delivery-acceptance.md) for signed artifact hashes,
 physical-device results and open checks, and [signing recovery](android-signing-recovery.md)
-for the existing key. Both hosted OAuth registrations are deployed.
+for the existing key. Verify each hosted OAuth registration before release.
 
 Android release builds use `mirabelle.version` for `versionName` and
 `mirabelle.android.versionCode` for `versionCode`. CI should update `mirabelle.version` in its
@@ -102,7 +102,7 @@ Production data remains on the server.
 
 Recovery: retain the last validated artifact. Ship a corrected compatible APK signed with the same
 key and a higher versionCode; Android normally rejects version downgrades. Do not reset server data
-to fix an Android release. See [Android execution status](android-release-plan.md) for remaining gates.
+to fix an Android release.
 
 ## iOS Release
 
@@ -191,12 +191,7 @@ The full data lifecycle runbook is in `docs/data-lifecycle.md`.
 
 Track these before production release:
 
-- Compose Multiplatform, Material3, adaptive navigation, and lifecycle versions currently include
-  snapshot or beta coordinates. A stable-version pass should replace them when compatible releases
-  are available; until then, keep the JetBrains Compose development repository only because those
-  pre-release artifacts require it.
-- During the open-source release cleanup, standard-repository stable coordinates for this stack were
-  not yet resolvable for the Compose Material3/adaptive artifacts used by the app.
+- Verify dependency resolution with a clean cache before removing a repository.
 - The Wasm build emits a Skiko version mismatch warning through Coil's Wasm dependency path.
 - Android Gradle Plugin and Kotlin versions are centralized in `gradle/libs.versions.toml`; do not
   hardcode dependency versions in build scripts.

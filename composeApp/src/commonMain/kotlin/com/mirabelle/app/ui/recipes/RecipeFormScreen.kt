@@ -2,7 +2,6 @@ package com.mirabelle.app.ui.recipes
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,7 +33,6 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,7 +81,7 @@ import com.mirabelle.app.ui.forms.EditableIngredientFields
 import com.mirabelle.app.ui.forms.EditorialFormScaffold
 import com.mirabelle.app.ui.forms.EditorialTextField
 import com.mirabelle.app.ui.forms.FormError
-import com.mirabelle.app.ui.forms.ImageRemoveOverlayButton
+import com.mirabelle.app.ui.forms.HeroPhotoFrame
 import com.mirabelle.app.ui.forms.IngredientEditorRow
 import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.app.ui.forms.rememberFormViewModelKey
@@ -246,33 +243,25 @@ private fun HeroPhotoEditor(
         ImageUrlImportDialog(onDismiss = { showUrlDialog = false }, onPicked = onPicked)
     }
 
-    val hasImage = image != null
-    val height =
-        when {
-            hasImage && compact -> 230.dp
-            hasImage -> 310.dp
-            compact -> 150.dp
-            else -> 172.dp
-        }
     val actions: @Composable () -> Unit = {
-        ImageActionChip(
+        PhotoActionChip(
             label = stringResource(Res.string.action_choose_image),
             icon = Icons.Outlined.Image,
             onClick = picker::pickFromLibrary,
         )
-        ImageActionChip(
+        PhotoActionChip(
             label = stringResource(Res.string.action_take_photo),
             icon = Icons.Filled.PhotoCamera,
             onClick = picker::takePhoto,
             accent = true,
         )
-        ImageActionChip(
+        PhotoActionChip(
             label = stringResource(Res.string.action_use_image_url),
             icon = Icons.Filled.ContentPaste,
             onClick = { showUrlDialog = true },
         )
         if (image != null) {
-            ImageActionChip(
+            PhotoActionChip(
                 label = stringResource(Res.string.action_remove_image),
                 icon = Icons.Filled.Close,
                 onClick = onRemove,
@@ -288,128 +277,7 @@ private fun HeroPhotoEditor(
         }
         return
     }
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().height(height),
-            shape = RoundedCornerShape(if (compact) 24.dp else 30.dp),
-            color = CreamBackground,
-            border = BorderStroke(1.dp, BorderRule),
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                EditableHeroImage(
-                    image = image,
-                    modifier = Modifier.fillMaxSize(),
-                    onRemove = onRemove,
-                )
-                if (image != null) {
-                    ImageRemoveOverlayButton(
-                        onClick = onRemove,
-                        modifier =
-                            Modifier.align(Alignment.TopEnd).padding(if (compact) 10.dp else 14.dp),
-                    )
-                }
-                if (!compact) {
-                    Row(
-                        modifier =
-                            Modifier.align(Alignment.BottomStart)
-                                .padding(if (compact) 12.dp else 16.dp)
-                                .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        actions()
-                    }
-                }
-            }
-        }
-        if (compact) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                actions()
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditableHeroImage(
-    image: EditableImage?,
-    modifier: Modifier,
-    onRemove: (() -> Unit)? = null,
-) {
-    when {
-        image?.candidate != null ->
-            RemoteImage(
-                image =
-                    com.mirabelle.shared.dto.ImageDto(
-                        image.candidate.id,
-                        image.candidate.previewUrl,
-                    ),
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                onRemove = onRemove,
-            )
-        image?.picked != null ->
-            PickedImagePreview(
-                image = image.picked,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                onRemove = onRemove,
-            )
-        image?.existing != null ->
-            RemoteImage(
-                image = image.existing,
-                modifier = modifier,
-                contentScale = ContentScale.Fit,
-                onRemove = onRemove,
-            )
-        else -> RecipePlaceholderImage(modifier = modifier)
-    }
-}
-
-@Composable
-private fun ImageActionChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    accent: Boolean = false,
-    isLoading: Boolean = false,
-) {
-    Surface(
-        modifier = Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
-        color = if (accent) Accent else CardBackground.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, if (accent) Accent else BorderRule),
-    ) {
-        TextButton(
-            onClick = onClick,
-            enabled = !isLoading,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    color = if (accent) Color.White else Accent,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (accent) Color.White else InkPrimary,
-                )
-            }
-            Spacer(Modifier.width(7.dp))
-            Text(
-                label,
-                color = if (accent) Color.White else InkPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-    }
+    HeroPhotoFrame(image, compact, onRemove, actions) { RecipePlaceholderImage(modifier = it) }
 }
 
 @Composable
@@ -579,12 +447,13 @@ private fun WinePairingNotesEditor(
         compact = compact,
         containerColor = CreamBackground,
         action = {
-            ImageActionChip(
+            PhotoActionChip(
                 label = stringResource(Res.string.action_fill_with_ai),
                 icon = Icons.Outlined.AutoAwesome,
                 onClick = { viewModel.fillWinePairingNotesWithAi(languageCode) },
                 accent = true,
-                isLoading = state.isFillingWinePairingNotes,
+                enabled = !state.isFillingWinePairingNotes,
+                loading = state.isFillingWinePairingNotes,
             )
         },
     ) {
@@ -761,18 +630,18 @@ private fun StepEditorCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_choose_image),
                     icon = Icons.Outlined.Image,
                     onClick = picker::pickFromLibrary,
                 )
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_take_photo),
                     icon = Icons.Filled.PhotoCamera,
                     onClick = picker::takePhoto,
                     accent = true,
                 )
-                ImageActionChip(
+                PhotoActionChip(
                     label = stringResource(Res.string.action_use_image_url),
                     icon = Icons.Filled.ContentPaste,
                     onClick = { showUrlDialog = true },
@@ -810,7 +679,6 @@ private fun EditableStepImageThumbnail(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         placeholderSize = 10.dp,
-                        onRemove = onRemove,
                     )
                 else ->
                     Box(

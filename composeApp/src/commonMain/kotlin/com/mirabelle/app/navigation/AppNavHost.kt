@@ -30,7 +30,7 @@ import com.mirabelle.app.ui.settings.IngredientManagementScreen
 import com.mirabelle.app.ui.settings.MeasurementTokensScreen
 import com.mirabelle.app.ui.settings.SettingsScreen
 import com.mirabelle.app.ui.shopping.ShoppingListScreen
-import com.mirabelle.app.ui.wine.WineCellarPlaceholder
+import com.mirabelle.app.ui.wine.WineCellarScreen
 import com.mirabelle.app.ui.wine.WineDetailScreen
 import com.mirabelle.app.ui.wine.WineFormScreen
 
@@ -85,7 +85,7 @@ fun AppNavHost(
                     ShoppingListScreen(refreshKey = shoppingListRefreshKey)
                 }
                 entry<Route.WineCellar> { _ ->
-                    WineCellarPlaceholder(
+                    WineCellarScreen(
                         refreshKey = wineListRefreshKey,
                         onWineTap = { wineId -> backStack.add(Route.WineDetail(wineId)) },
                         onNewWine = { backStack.add(Route.WineForm(null)) },

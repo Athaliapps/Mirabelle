@@ -20,6 +20,7 @@ import com.mirabelle.shared.usecase.UpdateWineUseCase
 import com.mirabelle.shared.usecase.WinePhotoRecognitionDecisionType
 import com.mirabelle.shared.usecase.decideWinePhotoRecognition
 import com.mirabelle.shared.usecase.isSupportedWineType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,7 @@ import mirabelle.composeapp.generated.resources.wine_error_enrich
 import mirabelle.composeapp.generated.resources.wine_error_load_one
 import mirabelle.composeapp.generated.resources.wine_error_save
 import mirabelle.composeapp.generated.resources.wine_in_use_body
+import mirabelle.composeapp.generated.resources.wine_photo_save_error
 import mirabelle.composeapp.generated.resources.wine_photo_scan_bytes_required
 import mirabelle.composeapp.generated.resources.wine_photo_scan_error
 import mirabelle.composeapp.generated.resources.wine_photo_scan_no_match
@@ -192,12 +194,14 @@ class WineFormViewModel(
                         prefillPhotoFacts(decision.extracted)
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 _state.update {
                     it.copy(
                         isPhotoScanning = false,
                         isSaving = false,
-                        photoScanError = UiText(Res.string.wine_photo_scan_error, e.message),
+                        photoScanError = UiText(Res.string.wine_photo_scan_error),
                     )
                 }
             }
@@ -239,16 +243,7 @@ class WineFormViewModel(
                     error = null,
                 )
             }
-            try {
-                createRecognizedWine(candidate, image)
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        photoScanError = UiText(Res.string.wine_photo_scan_error, e.message),
-                    )
-                }
-            }
+            createRecognizedWine(candidate, image)
         }
     }
 
@@ -376,12 +371,21 @@ class WineFormViewModel(
         candidate: WinePhotoRecognitionCandidateDto,
         image: EditableImage,
     ) {
-        val dto =
-            candidate.toMutationDto(image)
-                ?: throw IllegalArgumentException(
-                    "The selected candidate is missing required fields."
-                )
-        createWine(dto, listOfNotNull(image.upload()))
+        try {
+            val dto = requireNotNull(candidate.toMutationDto(image))
+            createWine(dto, listOfNotNull(image.upload()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.update {
+                it.withPhotoFacts(candidate)
+                    .copy(
+                        isSaving = false,
+                        photoScanError = UiText(Res.string.wine_photo_save_error),
+                    )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 isPhotoScanning = false,

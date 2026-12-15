@@ -31,6 +31,7 @@ class ImageStorage(
         get() = imageRoot
 
     init {
+        require(maxEdge > 0) { "Maximum image edge must be positive" }
         imageRoot.mkdirs()
     }
 
@@ -51,10 +52,7 @@ class ImageStorage(
             if (upload.bytes.isWebp()) {
                 ImmutableImage.loader().fromBytes(upload.bytes)
             } else {
-                val buffered =
-                    ImageIO.read(ByteArrayInputStream(upload.bytes))
-                        ?: throw IllegalArgumentException("Unsupported image type")
-                ImmutableImage.fromAwt(buffered)
+                readSampledImage(upload.bytes)
             }
         val image = original.bound(maxEdge, maxEdge)
         val id = preferredId?.takeIf(::isValidStoredImageId) ?: UUID.randomUUID().toString()
@@ -64,6 +62,25 @@ class ImageStorage(
 
         image.output(WebpWriter.DEFAULT.withQ(webpQuality), destination)
         return StoredImageFile(id = id, relativePath = relativePath)
+    }
+
+    private fun readSampledImage(bytes: ByteArray): ImmutableImage {
+        val input = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))
+        input.use {
+            val readers = ImageIO.getImageReaders(input)
+            require(readers.hasNext()) { "Unsupported image type" }
+            val reader = readers.next()
+            try {
+                reader.setInput(input, true, true)
+                val longestEdge = maxOf(reader.getWidth(0), reader.getHeight(0))
+                val sample = (longestEdge / maxEdge).coerceAtLeast(1)
+                val options = reader.defaultReadParam
+                options.setSourceSubsampling(sample, sample, 0, 0)
+                return ImmutableImage.fromAwt(reader.read(0, options))
+            } finally {
+                reader.dispose()
+            }
+        }
     }
 
     fun delete(relativePath: String?) {

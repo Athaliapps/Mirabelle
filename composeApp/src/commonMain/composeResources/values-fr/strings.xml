@@ -253,7 +253,8 @@
     <string name="wine_enrich_review_warnings">Avertissements</string>
     <string name="wine_enrich_no_changes">Aucune modification à appliquer</string>
     <string name="wine_photo_scan_bytes_required">Prenez ou choisissez une vraie photo avant de scanner.</string>
-    <string name="wine_photo_scan_error">Impossible de scanner la bouteille : %1$s</string>
+    <string name="wine_photo_scan_error">Impossible de scanner la bouteille. Réessayez ou saisissez les informations du vin.</string>
+    <string name="wine_photo_save_error">Impossible d’enregistrer le vin scanné. Vérifiez les informations et réessayez.</string>
     <string name="wine_photo_scan_no_match">Je n'ai pas pu identifier la bouteille avec certitude, mais j'ai rempli ce que j'ai pu.</string>
     <string name="wine_photo_candidates_title">Choisir le bon vin</string>
     <string name="wine_photo_candidates_body">L'étiquette est ambiguë. Sélectionnez la bouteille à ajouter.</string>

@@ -56,6 +56,7 @@ class WineAiEnrichmentService(
         ignoreUnknownKeys = true
         explicitNulls = false
     }
+    private val photoRecognitionJson = Json(json) { coerceInputValues = true }
     private val logger = LoggerFactory.getLogger(WineAiEnrichmentService::class.java)
     private val debugLogging =
         ServerConfig.value("MIRABELLE_AI_DEBUG_LOGGING", "false").toBooleanStrictOrNull() ?: false
@@ -418,7 +419,11 @@ class WineAiEnrichmentService(
 
         val parsed =
             sanitizeWinePhotoRecognitionResponse(
-                runCatching { json.decodeFromString<WinePhotoRecognitionResponseDto>(content) }
+                runCatching {
+                        photoRecognitionJson.decodeFromString<WinePhotoRecognitionResponseDto>(
+                            content
+                        )
+                    }
                     .getOrElse {
                         throw WineEnrichmentServiceException(
                             status = HttpStatusCode.BadGateway,

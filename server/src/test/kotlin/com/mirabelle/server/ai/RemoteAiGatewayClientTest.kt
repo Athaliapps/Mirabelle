@@ -80,7 +80,7 @@ class RemoteAiGatewayClientTest {
                             else if (payload.operation == "recipe_wine_pairing")
                                 "{\"notes\":\"Loire white\"}"
                             else
-                                "{\"candidates\":[],\"extracted\":{\"name\":\"Sancerre\"},\"warnings\":[]}"
+                                "{\"candidates\":[],\"extracted\":{\"id\":null,\"name\":\"Sancerre\"},\"warnings\":[]}"
                         val escaped =
                             Json.encodeToString(kotlinx.serialization.serializer<String>(), content)
                         respond(
@@ -132,16 +132,13 @@ class RemoteAiGatewayClientTest {
                     steps = emptyList(),
                 )
             assertEquals("Loire white", service.suggestRecipeWinePairingNotes(recipe, "en").notes)
-            assertEquals(
-                "Sancerre",
-                service
-                    .recognizePhoto(
-                        UploadedImagePart("photo", "label.jpg", "image/jpeg", byteArrayOf(1, 2, 3)),
-                        "en",
-                    )
-                    .extracted
-                    ?.name,
-            )
+            val winePhoto =
+                service.recognizePhoto(
+                    UploadedImagePart("photo", "label.jpg", "image/jpeg", byteArrayOf(1, 2, 3)),
+                    "en",
+                )
+            assertEquals("Sancerre", winePhoto.extracted?.name)
+            assertEquals("extracted", winePhoto.extracted?.id)
             assertEquals(
                 40.0,
                 service

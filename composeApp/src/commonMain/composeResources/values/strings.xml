@@ -237,7 +237,8 @@
     <string name="wine_enrich_review_warnings">Warnings</string>
     <string name="wine_enrich_no_changes">No changes to apply</string>
     <string name="wine_photo_scan_bytes_required">Take or choose a real photo before scanning.</string>
-    <string name="wine_photo_scan_error">Could not scan bottle: %1$s</string>
+    <string name="wine_photo_scan_error">Could not scan the bottle. Try again or enter the wine details manually.</string>
+    <string name="wine_photo_save_error">Could not save the scanned wine. Check the details and try saving again.</string>
     <string name="wine_photo_scan_no_match">I could not identify the bottle confidently, but filled what I could.</string>
     <string name="wine_photo_candidates_title">Choose the matching wine</string>
     <string name="wine_photo_candidates_body">The label was ambiguous. Select the bottle you want to add.</string>

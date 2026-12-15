@@ -253,7 +253,8 @@
     <string name="wine_enrich_review_warnings">Advertencias</string>
     <string name="wine_enrich_no_changes">No hay cambios que aplicar</string>
     <string name="wine_photo_scan_bytes_required">Toma o elige una foto real antes de escanear.</string>
-    <string name="wine_photo_scan_error">No se pudo escanear la botella: %1$s</string>
+    <string name="wine_photo_scan_error">No se pudo escanear la botella. Inténtalo de nuevo o introduce los datos del vino manualmente.</string>
+    <string name="wine_photo_save_error">No se pudo guardar el vino escaneado. Revisa los datos e inténtalo de nuevo.</string>
     <string name="wine_photo_scan_no_match">No pude identificar la botella con confianza, pero rellené lo que pude.</string>
     <string name="wine_photo_candidates_title">Elige el vino correcto</string>
     <string name="wine_photo_candidates_body">La etiqueta era ambigua. Selecciona la botella que quieres añadir.</string>

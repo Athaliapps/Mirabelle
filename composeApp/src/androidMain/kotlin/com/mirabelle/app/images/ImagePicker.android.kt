@@ -26,7 +26,10 @@ import mirabelle.composeapp.generated.resources.image_picker_too_large
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): ImagePickerLauncher {
+actual fun rememberImagePickerLauncher(
+    maxEdge: Int?,
+    onImagePicked: (PickedImage) -> Unit,
+): ImagePickerLauncher {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -49,7 +52,11 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
                     try {
                         val image =
                             withContext(Dispatchers.IO) {
-                                readLibraryPhoto(context, uri, MAX_IMAGE_BYTES.toLong())
+                                if (maxEdge == null) {
+                                    readLibraryPhoto(context, uri, MAX_IMAGE_BYTES.toLong())
+                                } else {
+                                    readResizedLibraryPhoto(context, uri, maxEdge)
+                                }
                             }
                         picked(image)
                     } catch (failure: Exception) {
@@ -71,7 +78,7 @@ actual fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): Im
                                         uploadKey = UUID.randomUUID().toString(),
                                         fileName = "camera-image.jpg",
                                         contentType = "image/jpeg",
-                                        bytes = readCameraImage(file),
+                                        bytes = readCameraImage(file, maxEdge),
                                     )
                                 }
                             picked(image)

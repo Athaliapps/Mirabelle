@@ -17,4 +17,7 @@ interface ImagePickerLauncher {
 }
 
 @Composable
-expect fun rememberImagePickerLauncher(onImagePicked: (PickedImage) -> Unit): ImagePickerLauncher
+expect fun rememberImagePickerLauncher(
+    maxEdge: Int? = null,
+    onImagePicked: (PickedImage) -> Unit,
+): ImagePickerLauncher

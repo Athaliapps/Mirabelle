@@ -14,7 +14,9 @@ final class NativeServices: NSObject, IosNativeServices,
     UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIDocumentPickerDelegate {
     private var authSession: ASWebAuthenticationSession?
     private var imageCompletion: (([KotlinByteArray]?, String?) -> Void)?
+    private static let defaultPhotoEdge = 2560
     private var imageSelectionLimit = 1
+    private var imageMaxEdge = NativeServices.defaultPhotoEdge
     private var importCompletion: ((String?, KotlinByteArray?, String?) -> Void)?
     private var exportCompletion: ((String?) -> Void)?
     private var exportDirectory: URL?
@@ -78,13 +80,20 @@ final class NativeServices: NSObject, IosNativeServices,
         return window ?? ASPresentationAnchor()
     }
 
-    func pickImage(camera: Bool, completion: @escaping (KotlinByteArray?, String?) -> Void) {
-        pickImages(camera: camera, maxImages: 1) { photos, error in completion(photos?.first, error) }
+    func pickImage(camera: Bool, maxEdge: Int32, completion: @escaping (KotlinByteArray?, String?) -> Void) {
+        let edge = maxEdge > 0 ? Int(maxEdge) : Self.defaultPhotoEdge
+        pickImages(camera: camera, maxImages: 1, maxEdge: edge) { photos, error in
+            completion(photos?.first, error)
+        }
     }
     func pickImages(camera: Bool, maxImages: Int32, completion: @escaping ([KotlinByteArray]?, String?) -> Void) {
+        pickImages(camera: camera, maxImages: maxImages, maxEdge: Self.defaultPhotoEdge, completion: completion)
+    }
+    private func pickImages(camera: Bool, maxImages: Int32, maxEdge: Int, completion: @escaping ([KotlinByteArray]?, String?) -> Void) {
         guard canPresent, presenter != nil else { completion(nil, "unavailable"); return }
         guard (1...6).contains(maxImages) else { completion(nil, "count"); return }
         imageSelectionLimit = Int(maxImages)
+        imageMaxEdge = maxEdge
         imageCompletion = completion
         if camera {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
@@ -125,9 +134,10 @@ final class NativeServices: NSObject, IosNativeServices,
     }
     private func loadPhotos(_ results: [PHPickerResult], index: Int, photos: [KotlinByteArray], totalBytes: Int) {
         guard index < results.count else { finishImages(photos); return }
+        let maxEdge = imageMaxEdge
         results[index].itemProvider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, error in
             guard let self else { return }
-            let data = url.flatMap { self.normalizedPhoto(url: $0) }
+            let data = url.flatMap { self.normalizedPhoto(url: $0, maxEdge: maxEdge) }
             DispatchQueue.main.async {
                 guard let data else { self.finishImages(nil, error: "read"); return }
                 let total = totalBytes + data.count
@@ -139,31 +149,35 @@ final class NativeServices: NSObject, IosNativeServices,
     func imagePickerController(_ picker: UIImagePickerController,
                                didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         let image = info[.originalImage] as? UIImage
+        let maxEdge = imageMaxEdge
         picker.dismiss(animated: true)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Camera input is already decoded by UIKit. Redraw to normalize orientation and bound output.
-            let bytes = image.flatMap { self?.normalizedPhoto(image: $0) }?.kotlinBytes
+            let bytes = image.flatMap { self?.normalizedPhoto(image: $0, maxEdge: maxEdge) }?.kotlinBytes
             DispatchQueue.main.async { self?.finishImage(bytes, error: bytes == nil ? "read" : nil) }
         }
     }
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true) { self.finishImage(nil) }
     }
-    private func normalizedPhoto(url: URL) -> Data? {
+    private func normalizedPhoto(url: URL, maxEdge: Int) -> Data? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2560,
+                kCGImageSourceThumbnailMaxPixelSize: maxEdge,
                 kCGImageSourceShouldCacheImmediately: true
               ] as CFDictionary) else { return nil }
-        return normalizedPhoto(image: UIImage(cgImage: thumb))
+        return normalizedPhoto(image: UIImage(cgImage: thumb), maxEdge: maxEdge)
     }
-    private func normalizedPhoto(image: UIImage) -> Data? {
+    private func normalizedPhoto(image: UIImage, maxEdge: Int) -> Data? {
         let edge = max(image.size.width, image.size.height)
         guard edge > 0 else { return nil }
-        let ratio = min(1, 2560 / edge)
-        let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+        let ratio = min(1, CGFloat(maxEdge) / edge)
+        let size = CGSize(
+            width: max(1, (image.size.width * ratio).rounded()),
+            height: max(1, (image.size.height * ratio).rounded())
+        )
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
+import android.net.Uri
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,6 +15,7 @@ import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -160,6 +162,37 @@ class CameraImageTest {
             assertEquals(4096, decoded.width)
             assertEquals(64, decoded.height)
             decoded.recycle()
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `wine camera and library photos are resized and oriented before upload`() {
+        val file = File.createTempFile("wine-large-", ".jpg")
+        try {
+            val source = Bitmap.createBitmap(5000, 2500, Bitmap.Config.ARGB_8888)
+            source.eraseColor(red)
+            file.outputStream().use { source.compress(Bitmap.CompressFormat.JPEG, 100, it) }
+            source.recycle()
+            ExifInterface(file.path).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, "6")
+                saveAttributes()
+            }
+            val library =
+                readResizedLibraryPhoto(
+                    RuntimeEnvironment.getApplication(),
+                    Uri.fromFile(file),
+                    1600,
+                )
+            assertEquals("image/jpeg", library.contentType)
+            for (bytes in listOf(readCameraImage(file, 1600), requireNotNull(library.bytes))) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                assertEquals(800, bounds.outWidth)
+                assertEquals(1600, bounds.outHeight)
+                assertTrue(bytes.size < file.length())
+            }
         } finally {
             file.delete()
         }

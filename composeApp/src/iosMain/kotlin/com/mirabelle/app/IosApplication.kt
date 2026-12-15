@@ -29,7 +29,7 @@ interface IosNativeServices {
 
     fun authorize(url: String, completion: (String?, String?) -> Unit)
 
-    fun pickImage(camera: Boolean, completion: (ByteArray?, String?) -> Unit)
+    fun pickImage(camera: Boolean, maxEdge: Int, completion: (ByteArray?, String?) -> Unit)
 
     fun pickImages(camera: Boolean, maxImages: Int, completion: (List<ByteArray>?, String?) -> Unit)
 

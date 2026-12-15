@@ -448,14 +448,15 @@ private fun WineHeroPhotoEditor(
     onRemove: () -> Unit,
 ) {
     var pendingScan by remember { mutableStateOf(false) }
-    val picker = rememberImagePickerLauncher { image ->
-        if (pendingScan) {
-            pendingScan = false
-            onScanPicked(image)
-        } else {
-            onPicked(image)
+    val picker =
+        rememberImagePickerLauncher(maxEdge = 1600) { image ->
+            if (pendingScan) {
+                pendingScan = false
+                onScanPicked(image)
+            } else {
+                onPicked(image)
+            }
         }
-    }
     var showUrlDialog by remember { mutableStateOf(false) }
 
     if (showUrlDialog) {

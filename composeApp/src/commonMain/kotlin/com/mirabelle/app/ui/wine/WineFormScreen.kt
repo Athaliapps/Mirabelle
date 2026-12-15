@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -447,7 +448,7 @@ private fun WineHeroPhotoEditor(
     onScanPicked: (PickedImage) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var pendingScan by remember { mutableStateOf(false) }
+    var pendingScan by rememberSaveable { mutableStateOf(false) }
     val picker =
         rememberImagePickerLauncher(maxEdge = 1600) { image ->
             if (pendingScan) {

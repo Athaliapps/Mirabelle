@@ -1,12 +1,20 @@
 package com.mirabelle.server.video
 
 import com.mirabelle.server.ai.WineAiEnrichmentService
+import com.mirabelle.server.auth.*
+import com.mirabelle.server.plugins.configureSerialization
 import com.mirabelle.shared.dto.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.time.*
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -14,102 +22,191 @@ import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class VideoImportTest {
-    @Test
-    fun completeSocialDescriptionsSkipVideoAndPartialDescriptionsUseIt() = runBlocking {
-        for (platform in listOf("instagram", "tiktok")) for (complete in listOf(true, false)) {
-            val file = Files.createTempFile("description-first", ".db").toFile()
-            Database.connect("jdbc:sqlite:${file.absolutePath}", driver = "org.sqlite.JDBC")
-            transaction { SchemaUtils.create(VideoImportJobs) }
-            var transcripts = 0
-            val sourceUrl =
-                if (platform == "instagram") "https://www.instagram.com/reel/ABC123/"
-                else "https://www.tiktok.com/@chef/video/123456789"
-            val description = "200 g flour. Mix flour. Cook in a pan."
-            val provider =
-                object : VideoSourceProvider {
-                    override suspend fun metadata(url: String, requestId: String) =
-                        VideoSourceDto(
-                            url,
-                            platform,
-                            description = description,
-                            descriptionRecipeComplete = complete,
-                        )
+    private val request =
+        VideoImportRequestDto("device-video", pastedText = "200 g flour.\nMix flour.")
+    private val speech = VideoTranscriptSegmentDto("Mix flour.", 1200)
+    private val visual = VideoTranscriptSegmentDto("200 g flour.", 0, "visual")
+    private val segments =
+        request.copy(pastedText = null, segments = listOf(visual, speech), durationSeconds = 1.2)
+    private val result =
+        VideoExtractionDto(
+            listOf(
+                VideoRecipeDraftDto(
+                    "Bread",
+                    ingredients = listOf(VideoIngredientDto("flour", 200.0, "g")),
+                    steps = listOf("Mix flour."),
+                    evidence =
+                        listOf(
+                            VideoEvidenceDto("ingredients.0", "200 g flour."),
+                            VideoEvidenceDto("ingredients.0.qty", "200 g flour."),
+                            VideoEvidenceDto("steps.0", "Mix flour."),
+                        ),
+                )
+            )
+        )
 
-                    override suspend fun transcript(
-                        url: String,
-                        requestId: String,
-                        jobId: String?,
-                    ): VideoTranscriptResultDto {
-                        transcripts++
-                        return VideoTranscriptResultDto(
-                            segments =
-                                listOf(VideoTranscriptSegmentDto("Mix flour. Cook in a pan."))
-                        )
-                    }
+    private fun withService(
+        beforeStart: () -> Unit = {},
+        beforeResponse: suspend () -> Unit = {},
+        test: suspend (VideoImportService, List<String>) -> Unit,
+    ) = runBlocking {
+        val file = Files.createTempFile("device-video", ".db")
+        Database.connect("jdbc:sqlite:$file", driver = "org.sqlite.JDBC")
+        transaction { SchemaUtils.create(VideoImportJobs) }
+        val calls = CopyOnWriteArrayList<String>()
+        val engine = MockEngine {
+            calls.add((it.body as TextContent).text)
+            beforeResponse()
+            val content = JsonPrimitive(Json.encodeToString(result))
+            respond(
+                """{"choices":[{"message":{"content":$content}}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            HttpClient(engine).use { http ->
+                beforeStart()
+                val ai = WineAiEnrichmentService(http, apiKey = "test", model = "test")
+                test(VideoImportService(ai, null, scope, true), calls)
+            }
+        } finally {
+            scope.coroutineContext.job.cancelAndJoin()
+            Files.deleteIfExists(file)
+        }
+    }
+
+    private suspend fun VideoImportService.finished(id: String): VideoImportJobDto =
+        withTimeout(5000) {
+            while (get("alice", id)?.stage !in setOf("ready", "failed")) delay(20)
+            assertNotNull(get("alice", id))
+        }
+
+    @Test
+    fun keepsInstagramAttributionForFileOrTextFallback() {
+        for (path in listOf("share/reel/ABC_123", "share/ABC_123", "p/ABC_123")) {
+            assertEquals(
+                "https://www.instagram.com/$path/",
+                VideoUrls.normalize("https://instagram.com/$path/?igsh=tracking"),
+            )
+        }
+    }
+
+    @Test
+    fun supportsPastedTextSpeechAndVisualEvidenceWithOptionalAttribution() =
+        withService { service, calls ->
+            assertTrue(service.capabilities().enabled)
+            assertTrue(service.capabilities().acceptsDeviceEvidence)
+            val combined =
+                request.copy(
+                    url = "https://youtu.be/abcdefghijk?si=tracking",
+                    pastedText = "200 g flour.",
+                    segments = listOf(speech),
+                    durationSeconds = 1200.0,
+                )
+            for ((expected, input) in
+                listOf(
+                    "description_only" to request,
+                    "sampled_frames_only" to segments,
+                    "text_and_speech_only" to combined,
+                )) {
+                val submission = input.copy(requestId = expected)
+                assertEquals("queued", service.create("alice", submission).stage)
+                val job = service.finished(expected)
+                assertEquals("ready", job.stage, job.error)
+                assertTrue(expected in job.result!!.warnings)
+                assertEquals(200.0, job.result!!.recipes.single().ingredients.single().qty)
+                val source = assertNotNull(job.source)
+                assertEquals(if (input.url.isBlank()) "" else url, source.url)
+                assertEquals(if (input.url.isBlank()) "device" else "youtube", source.platform)
+                assertEquals(input.durationSeconds, source.durationSeconds)
+                assertEquals("", source.description)
+                assertTrue(source.segments.isEmpty())
+                val messages =
+                    Json.parseToJsonElement(calls.last()).jsonObject.getValue("messages").jsonArray
+                val body = messages.last().jsonObject.getValue("content").jsonPrimitive.content
+                assertFalse(body.contains("abcdefghijk"))
+                assertTrue(body.contains("Mix flour."))
+                if (input.segments.isNotEmpty()) assertTrue(body.contains("1200"))
+            }
+            assertEquals(3, calls.size)
+            transaction {
+                for (row in VideoImportJobs.selectAll()) {
+                    val stored =
+                        Json.decodeFromString<StoredVideoImport>(row[VideoImportJobs.payload])
+                    assertNull(stored.request.pastedText)
+                    assertTrue(stored.request.segments.isEmpty())
                 }
-            val result =
-                VideoExtractionDto(
-                    listOf(
-                        VideoRecipeDraftDto(
-                            "Flatbread",
-                            ingredients = listOf(VideoIngredientDto("flour", 200.0, "g")),
-                            steps = listOf("Mix flour.", "Cook in a pan."),
-                            evidence =
-                                listOf(
-                                    VideoEvidenceDto("ingredients.0", "200 g flour."),
-                                    VideoEvidenceDto("ingredients.0.qty", "200 g flour."),
-                                    VideoEvidenceDto("steps.0", "Mix flour."),
-                                    VideoEvidenceDto("steps.1", "Cook in a pan."),
-                                ),
+            }
+        }
+
+    @Test
+    fun rejectsInvalidEvidenceBeforeCreatingOrChargingAnImport() = withService { service, calls ->
+        suspend fun reject(input: VideoImportRequestDto, expected: String) {
+            assertEquals(
+                expected,
+                assertFailsWith<VideoImportFailure> { service.create("alice", input) }.code,
+            )
+            assertNull(service.get("alice", input.requestId))
+        }
+        reject(request.copy(url = url, pastedText = null), "source_required")
+        reject(request.copy(pastedText = " \n"), "source_required")
+        reject(segments.copy(durationSeconds = null), "duration_unavailable")
+        for (invalid in listOf(0.0, -0.5, Double.NaN, Double.POSITIVE_INFINITY)) reject(
+            segments.copy(durationSeconds = invalid),
+            "duration_unavailable",
+        )
+        reject(segments.copy(durationSeconds = 1200.1), "video_too_long")
+        for (segment in
+            listOf(
+                speech.copy(offsetMs = -1),
+                speech.copy(offsetMs = 1201),
+                speech.copy(kind = "metadata"),
+                speech.copy(text = "\n "),
+            )) reject(segments.copy(segments = listOf(segment)), "invalid_segment")
+        reject(segments.copy(pastedText = "x".repeat(99_999)), "source_too_large")
+        reject(segments.copy(segments = List(2001) { speech }), "source_too_large")
+        for (link in listOf("https://example.com/", "https://broken url", "https:/invalid")) {
+            assertFailsWith<IllegalArgumentException> {
+                service.create("alice", request.copy(url = link))
+            }
+        }
+        assertEquals(0L, transaction { VideoImportJobs.selectAll().count() })
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun linkWithoutEvidenceReturnsBadRequest() = withService { service, _ ->
+        testApplication {
+            HttpClient(MockEngine { error("unexpected provider call") }).use { http ->
+                application {
+                    configureSerialization()
+                    val config = ServerAuthConfig(ServerAuthMode.Disabled, null, 3600, false, null)
+                    val auth =
+                        AuthService(
+                            config,
+                            AuthSessionDao(config),
+                            OidcClient(config, http),
+                            OidcBearerJwtVerifier(config, HttpOidcJwtMetadataClient(http)),
+                            ExternalJwtAuthenticator(config, HttpExternalJwksClient(http)),
                         )
-                    )
-                )
-            HttpClient(
-                    MockEngine {
-                        respond(
-                            buildJsonObject {
-                                    putJsonArray("choices") {
-                                        add(
-                                            buildJsonObject {
-                                                putJsonObject("message") {
-                                                    put("content", Json.encodeToString(result))
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                                .toString(),
-                            headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                        )
-                    }
-                )
-                .use { http ->
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-                    try {
-                        val service =
-                            VideoImportService(
-                                provider,
-                                WineAiEnrichmentService(http, apiKey = "test", model = "test"),
-                                null,
-                                scope,
-                                true,
+                    routing { videoImportRoutes(service, auth) }
+                }
+                val response =
+                    client.post("/api/recipe-video-imports") {
+                        contentType(ContentType.Application.Json)
+                        setBody(
+                            Json.encodeToString(
+                                VideoImportRequestDto("invalid-input", VideoImportTest.url)
                             )
-                        val id = "description-$platform-$complete"
-                        service.create("alice", VideoImportRequestDto(id, sourceUrl))
-                        withTimeout(5000) {
-                            while (
-                                service.get("alice", id)?.stage !in setOf("ready", "failed")
-                            ) delay(20)
-                        }
-                        val job = service.get("alice", id)!!
-                        assertEquals("ready", job.stage, job.error)
-                        assertEquals(if (complete) 0 else 1, transcripts)
-                        assertEquals(complete, "description_only" in job.result!!.warnings)
-                    } finally {
-                        scope.cancel()
-                        file.delete()
+                        )
                     }
-                }
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                assertEquals(
+                    "source_required",
+                    Json.decodeFromString<VideoImportErrorDto>(response.bodyAsText()).code,
+                )
+            }
         }
     }
 
@@ -342,274 +439,78 @@ class VideoImportTest {
     }
 
     @Test
-    fun parsesWorkerMetadataAndResumesAsyncTranscript() = runBlocking {
-        var submissions = 0
-        val http =
-            HttpClient(
-                MockEngine { request ->
-                    assertEquals("Bearer test", request.headers[HttpHeaders.Authorization])
-                    val input =
-                        Json.parseToJsonElement(
-                                (request.body as io.ktor.http.content.TextContent).text
-                            )
-                            .jsonObject
-                    assertEquals(url, input.getValue("url").jsonPrimitive.content)
-                    val body =
-                        when {
-                            request.url.encodedPath == "/metadata" ->
-                                """{"url":"https://www.youtube.com/watch?v=abcdefghijk","platform":"youtube","durationSeconds":30}"""
-                            input["jobId"] == null -> {
-                                submissions++
-                                """{"jobId":"job_123","pending":true}"""
-                            }
-                            else ->
-                                """{"jobId":"job_123","pending":false,"segments":[{"text":"200 g flour","offsetMs":2500,"kind":"visual"}]}"""
-                        }
-                    respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-                }
-            )
-        http.use {
-            val provider = WorkerVideoSourceProvider(it, "https://worker.test", "test")
-            assertEquals(30.0, provider.metadata(url, "test-id").durationSeconds)
-            val first = provider.transcript(url, "test-id")
-            assertTrue(first.pending)
-            val next = provider.transcript(url, "test-id", first.jobId)
-            assertFalse(next.pending)
-            assertEquals(2500, next.segments.single().offsetMs)
-            assertEquals("visual", next.segments.single().kind)
-            assertEquals(1, submissions)
+    fun persistsDraftsIsolatesOwnersAndDoesNotRepeatPaidWork() = withService { service, calls ->
+        service.create("alice", segments)
+        assertEquals("ready", service.finished(segments.requestId).stage)
+        assertNull(service.get("bob", segments.requestId))
+        assertEquals("ready", service.create("alice", segments).stage)
+        assertFailsWith<VideoImportFailure> { service.create("bob", segments) }
+        assertFailsWith<VideoImportFailure> {
+            service.create("alice", segments.copy(segments = listOf(speech)))
         }
+        assertEquals(1, calls.size)
     }
 
-    @Test
-    fun workerFailuresPreserveUsefulErrorCodes() = runBlocking {
-        for (code in listOf("video_unavailable", "source_too_large", "provider_not_configured")) {
-            HttpClient(
-                    MockEngine {
-                        respond(
-                            """{"error":"$code"}""",
-                            HttpStatusCode.UnprocessableEntity,
-                            headersOf(HttpHeaders.ContentType, "application/json"),
-                        )
-                    }
-                )
-                .use { http ->
-                    assertEquals(
-                        code,
-                        assertFailsWith<VideoImportFailure> {
-                                WorkerVideoSourceProvider(http, "https://worker.test", "test")
-                                    .transcript(url, "test-id")
-                            }
-                            .code,
-                    )
-                }
-        }
-    }
-
-    @Test
-    fun persistsDraftsIsolatesOwnersAndDoesNotRepeatPaidWork() = runBlocking {
-        val file = Files.createTempFile("video-import-test", ".db").toFile()
-        Database.connect("jdbc:sqlite:${file.absolutePath}", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(VideoImportJobs) }
-        val providerCalls = java.util.concurrent.atomic.AtomicInteger()
-        val provider =
-            object : VideoSourceProvider {
-                override suspend fun metadata(url: String, requestId: String): VideoSourceDto {
-                    providerCalls.incrementAndGet()
-                    return VideoSourceDto(
-                        url,
-                        "youtube",
-                        description = "200 g flour. Mix flour.",
-                        durationSeconds = 30.0,
-                    )
-                }
-
-                override suspend fun transcript(url: String, requestId: String, jobId: String?) =
-                    VideoTranscriptResultDto()
-            }
-        val result =
-            VideoExtractionDto(
-                listOf(
-                    VideoRecipeDraftDto(
-                        "Bread",
-                        ingredients = listOf(VideoIngredientDto("flour", 200.0, "g")),
-                        steps = listOf("Mix flour."),
-                        evidence =
-                            listOf(
-                                VideoEvidenceDto("ingredients.0", "200 g flour."),
-                                VideoEvidenceDto("ingredients.0.qty", "200 g flour."),
-                                VideoEvidenceDto("steps.0", "Mix flour."),
-                            ),
-                    )
-                )
-            )
-        HttpClient(
-                MockEngine {
-                    respond(
-                        buildJsonObject {
-                                putJsonArray("choices") {
-                                    add(
-                                        buildJsonObject {
-                                            putJsonObject("message") {
-                                                put("content", Json.encodeToString(result))
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                            .toString(),
-                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
-                    )
-                }
-            )
-            .use { http ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-                try {
-                    val service =
-                        VideoImportService(
-                            provider,
-                            WineAiEnrichmentService(http, apiKey = "test", model = "test"),
-                            null,
-                            scope,
-                            true,
-                        )
-                    val request = VideoImportRequestDto("request-12345", url)
-                    service.create("alice", request)
-                    withTimeout(5000) {
-                        while (
-                            service.get("alice", request.requestId)?.stage !in
-                                setOf("ready", "failed")
-                        ) delay(20)
-                    }
-                    assertEquals("ready", service.get("alice", request.requestId)?.stage)
-                    assertNull(service.get("bob", request.requestId))
-                    assertEquals("ready", service.create("alice", request).stage)
-                    assertEquals(1, providerCalls.get())
-                    assertFailsWith<VideoImportFailure> { service.create("bob", request) }
-                    assertFailsWith<VideoImportFailure> {
-                        service.create("alice", request.copy(language = "fr"))
-                    }
-                } finally {
-                    scope.coroutineContext[Job]!!.cancelAndJoin()
-                }
-            }
-        file.delete()
-        Unit
-    }
-
-    @Test
-    fun recoversPersistedProviderJobWithoutResubmitting() = runBlocking {
-        val file = Files.createTempFile("video-resume-test", ".db").toFile()
-        Database.connect("jdbc:sqlite:${file.absolutePath}", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(VideoImportJobs) }
-        val id = "resume-12345"
-        val source =
-            VideoSourceDto(url, "youtube", description = "Mix flour.", durationSeconds = 10.0)
-        val stored =
-            StoredVideoImport(
-                "alice",
-                VideoImportRequestDto(id, url),
-                System.currentTimeMillis(),
-                VideoImportJobDto(id, "transcribing"),
-                source,
-                "saved-provider-id",
-                true,
-            )
+    private fun insertLegacyJob(id: String, stage: String, text: String?) {
+        val legacyRequest =
+            """{"requestId":"$id","url":"$url","language":"en","pastedText":${JsonPrimitive(text)}}"""
+        val hash =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(legacyRequest.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        val now = System.currentTimeMillis()
         transaction {
             VideoImportJobs.insert {
                 it[VideoImportJobs.id] = id
                 it[owner] = "alice"
-                it[created] = stored.created
-                it[expires] = stored.created + 86_400_000
-                it[payload] = Json.encodeToString(stored)
+                it[created] = now
+                it[expires] = now + 86_400_000
+                it[payload] =
+                    """{"owner":"alice","created":$now,"request":$legacyRequest,"job":{"id":"$id","stage":"$stage"},"providerJob":"old-id","submitted":true,"fingerprint":"$hash"}"""
             }
         }
-        val resumed = CompletableDeferred<String>()
-        val provider =
-            object : VideoSourceProvider {
-                override suspend fun metadata(url: String, requestId: String): VideoSourceDto =
-                    error("must not refetch metadata")
-
-                override suspend fun transcript(
-                    url: String,
-                    requestId: String,
-                    jobId: String?,
-                ): VideoTranscriptResultDto {
-                    resumed.complete(jobId.orEmpty())
-                    throw VideoImportFailure("video_unavailable")
-                }
-            }
-        HttpClient(MockEngine { error("must not invoke AI") }).use { http ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try {
-                VideoImportService(
-                    provider,
-                    WineAiEnrichmentService(http, apiKey = "test"),
-                    null,
-                    scope,
-                    true,
-                )
-                assertEquals("saved-provider-id", withTimeout(5000) { resumed.await() })
-            } finally {
-                scope.coroutineContext[Job]!!.cancelAndJoin()
-            }
-        }
-        file.delete()
-        Unit
     }
 
     @Test
-    fun limitsConcurrencyAndRejectsLongVideosBeforeTranscription(): Unit = runBlocking {
-        val file = Files.createTempFile("video-limit-test", ".db").toFile()
-        Database.connect("jdbc:sqlite:${file.absolutePath}", driver = "org.sqlite.JDBC")
-        transaction { SchemaUtils.create(VideoImportJobs) }
-        val release = CompletableDeferred<Unit>()
-        val provider =
-            object : VideoSourceProvider {
-                override suspend fun metadata(url: String, requestId: String): VideoSourceDto {
-                    release.await()
-                    return VideoSourceDto(url, "youtube", durationSeconds = 1201.0)
-                }
-
-                override suspend fun transcript(
-                    url: String,
-                    requestId: String,
-                    jobId: String?,
-                ): VideoTranscriptResultDto = error("must reject before transcription")
+    fun legacyJobsKeepTheirRequestIdsAndNeverResumeMediaProcessing() =
+        withService(
+            beforeStart = {
+                insertLegacyJob("prior-social", "ready", null)
+                insertLegacyJob("prior-text", "ready", request.pastedText)
+                insertLegacyJob("prior-pending", "transcribing", null)
+                insertLegacyJob("prior-paid", "extracting", request.pastedText)
             }
-        HttpClient(MockEngine { error("must not call AI") }).use { http ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try {
-                val service =
-                    VideoImportService(
-                        provider,
-                        WineAiEnrichmentService(http, apiKey = "test"),
-                        null,
-                        scope,
-                        true,
-                    )
-                service.create("alice", VideoImportRequestDto("concurrent-one", url))
-                service.create("bob", VideoImportRequestDto("concurrent-two", url))
-                assertEquals(
-                    "concurrency_limit",
-                    assertFailsWith<VideoImportFailure> {
-                            service.create("alice", VideoImportRequestDto("concurrent-three", url))
-                        }
-                        .code,
-                )
-                release.complete(Unit)
-                withTimeout(5000) {
-                    while (
-                        service.get("alice", "concurrent-one")?.stage != "failed" ||
-                            service.get("bob", "concurrent-two")?.stage != "failed"
-                    ) delay(20)
-                }
-                assertEquals("video_too_long", service.get("alice", "concurrent-one")?.error)
-            } finally {
-                scope.coroutineContext[Job]!!.cancelAndJoin()
+        ) { service, calls ->
+            assertEquals(
+                "ready",
+                service.create("alice", VideoImportRequestDto("prior-social", url)).stage,
+            )
+            val prior = request.copy(requestId = "prior-text", url = url)
+            assertEquals("ready", service.create("alice", prior).stage)
+            assertFailsWith<VideoImportFailure> {
+                service.create("alice", prior.copy(language = "fr"))
             }
+            assertEquals("source_required", service.finished("prior-pending").error)
+            assertEquals("provider_outcome_unknown", service.finished("prior-paid").error)
+            assertTrue(calls.isEmpty())
         }
-        file.delete()
+
+    @Test
+    fun limitsConcurrency() {
+        val release = CompletableDeferred<Unit>()
+        withService(beforeResponse = { release.await() }) { service, _ ->
+            service.create("alice", request)
+            service.create("bob", request.copy(requestId = "concurrent-two"))
+            assertEquals(
+                "concurrency_limit",
+                assertFailsWith<VideoImportFailure> {
+                        service.create("alice", request.copy(requestId = "concurrent-three"))
+                    }
+                    .code,
+            )
+            release.complete(Unit)
+            assertEquals("ready", service.finished(request.requestId).stage)
+        }
     }
 
     @Test
@@ -640,7 +541,6 @@ class VideoImportTest {
             try {
                 val service =
                     VideoImportService(
-                        null,
                         WineAiEnrichmentService(http, apiKey = "test"),
                         null,
                         scope,
@@ -653,7 +553,6 @@ class VideoImportTest {
                 assertEquals("deadline_exceeded", service.get("alice", stored.job.id)?.error)
                 val later =
                     VideoImportService(
-                        null,
                         WineAiEnrichmentService(http, apiKey = "test"),
                         null,
                         scope,

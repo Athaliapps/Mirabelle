@@ -24,6 +24,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.videoResponse.complete(ready())
             assertEquals("Pancakes", f.vm.state.value.name)
@@ -93,6 +94,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.vm.updateName("My recipe")
             f.videoResponse.complete(ready())
@@ -108,6 +110,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.vm.leaveForm()
             f.videoResponse.complete(ready())
@@ -123,6 +126,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.vm.updateName("My recipe")
             f.videoResponse.completeExceptionally(
@@ -140,6 +144,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.videoResponse.complete(
                 VideoImportJobDto(
@@ -222,10 +227,12 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             val old = f.videoResponse
             f.videoResponse = CompletableDeferred()
             f.vm.updateImportUrl("https://www.instagram.com/reel/OTHER/")
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             old.completeExceptionally(
                 com.mirabelle.shared.repository.VideoImportException("quota_exhausted")
@@ -240,10 +247,23 @@ class RecipeVideoImportViewModelTest {
     }
 
     @Test
+    fun addingAttributionKeepsThePastedRecipe() {
+        val f = RecipePhotoScanViewModelTest.Fixture()
+        try {
+            f.vm.videoImport.text("Pancake instructions")
+            f.vm.updateImportUrl(url)
+            assertEquals("Pancake instructions", f.vm.videoImport.state.value.pastedText)
+        } finally {
+            f.scope.cancel()
+        }
+    }
+
+    @Test
     fun changingTheUrlClearsTheOldFallbackAndError() {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.videoResponse.completeExceptionally(IllegalStateException("offline"))
             f.vm.videoImport.text("Pancake instructions")
@@ -263,6 +283,7 @@ class RecipeVideoImportViewModelTest {
                 f.vm.updateImportUrl("https://example.com/recipe")
                 f.vm.importFromUrl()
                 f.vm.updateImportUrl(url)
+                f.vm.videoImport.text("Mix the flour and cook.")
                 f.vm.importFromUrl()
                 f.videoResponse.complete(ready())
                 if (fail) f.urlResult.completeExceptionally(IllegalStateException("offline"))
@@ -290,6 +311,7 @@ class RecipeVideoImportViewModelTest {
         val f = RecipePhotoScanViewModelTest.Fixture()
         try {
             f.vm.updateImportUrl(url)
+            f.vm.videoImport.text("Mix the flour and cook.")
             f.vm.importFromUrl()
             f.videoResponse.complete(ready())
             assertTrue(f.vm.videoImport.state.value.review)

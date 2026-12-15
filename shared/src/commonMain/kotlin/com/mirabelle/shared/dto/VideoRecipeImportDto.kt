@@ -5,9 +5,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class VideoImportRequestDto(
     val requestId: String,
-    val url: String,
+    val url: String = "",
     val language: String = "en",
     val pastedText: String? = null,
+    val segments: List<VideoTranscriptSegmentDto> = emptyList(),
+    val durationSeconds: Double? = null,
 )
 
 @Serializable
@@ -15,6 +17,7 @@ data class VideoImportCapabilitiesDto(
     val enabled: Boolean = false,
     val reason: String? = null,
     val maxDurationSeconds: Int = 1200,
+    val acceptsDeviceEvidence: Boolean = false,
 )
 
 @Serializable
@@ -78,14 +81,5 @@ data class VideoGatewayRequestDto(
     val requestId: String,
     val action: String,
     val url: String = "",
-    val jobId: String? = null,
     val outcome: String? = null,
-)
-
-@Serializable
-data class VideoTranscriptResultDto(
-    val jobId: String? = null,
-    val pending: Boolean = false,
-    val language: String? = null,
-    val segments: List<VideoTranscriptSegmentDto> = emptyList(),
 )

@@ -66,6 +66,7 @@ kotlin {
         iosMain.dependencies { implementation(libs.ktor.client.darwin) }
         androidMain.dependencies {
             implementation(libs.androidx.core)
+            implementation(libs.tesseract)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.runtimeCompose)

@@ -53,7 +53,8 @@ class RecipePhotoScanViewModelTest {
                 scope,
                 videoRepository =
                     object : com.mirabelle.shared.repository.VideoImportRepository {
-                        override suspend fun capabilities() = VideoImportCapabilitiesDto(true)
+                        override suspend fun capabilities() =
+                            VideoImportCapabilitiesDto(true, acceptsDeviceEvidence = true)
 
                         override suspend fun create(
                             input: VideoImportRequestDto
@@ -437,6 +438,7 @@ class RecipePhotoScanViewModelTest {
             val f = Fixture()
             try {
                 f.vm.updateImportUrl("https://youtu.be/abcdefghijk")
+                f.vm.videoImport.text("Mix the flour and cook.")
                 f.vm.importFromUrl()
                 val selection = assertNotNull(f.vm.beginScanPhotoSelection())
                 if (fail) f.videoResponse.completeExceptionally(IllegalStateException("offline"))
@@ -467,6 +469,7 @@ class RecipePhotoScanViewModelTest {
             try {
                 f.vm.prepareAndScan(photo, "en")
                 f.vm.updateImportUrl("https://youtu.be/abcdefghijk")
+                f.vm.videoImport.text("Mix the flour and cook.")
                 f.vm.importFromUrl()
                 if (fail) f.response.completeExceptionally(IllegalStateException("offline"))
                 else f.response.complete(facts)

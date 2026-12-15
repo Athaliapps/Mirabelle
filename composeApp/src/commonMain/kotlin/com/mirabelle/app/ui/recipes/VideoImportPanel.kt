@@ -4,10 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestaurantMenu
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.mirabelle.app.theme.*
 import com.mirabelle.app.ui.forms.EditorialTextField
 import com.mirabelle.app.ui.forms.PhotoActionChip
+import com.mirabelle.app.video.rememberVideoPicker
 import com.mirabelle.shared.dto.VideoImportJobDto
 import com.mirabelle.shared.dto.VideoRecipeDraftDto
 import com.mirabelle.shared.repository.VideoImportRepository
@@ -31,8 +33,9 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
     val state by controller.state.collectAsState()
     val form by vm.state.collectAsState()
     LaunchedEffect(language) { controller.language = language }
-    if (!VideoImportRepository.isVideoUrl(url)) return
-    if (state.enabled == false && state.error == null) {
+    val socialLink = VideoImportRepository.isVideoUrl(url)
+    if (url.isNotBlank() && !socialLink) return
+    if (socialLink && state.enabled == false && state.error == null) {
         Text(
             stringResource(Res.string.video_not_configured),
             color = InkSecondary,
@@ -40,7 +43,74 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
         )
     }
     if (state.busy) VideoImportProgress(state, controller::cancelPending)
-    state.error?.let { VideoImportRetry(it, state.pastedText, controller::text, vm::importFromUrl) }
+    if (!state.busy && !state.review && (state.enabled != false || state.error != null)) {
+        val picker = rememberVideoPicker { vm.importVideo(it) }
+        val allowed = !form.isSaving && !form.isPhotoScanning && !form.isImporting
+        val showText =
+            state.showText || (socialLink && picker == null) || state.pastedText.isNotBlank()
+        if (
+            state.error == "source_required" ||
+                socialLink &&
+                    state.error == null &&
+                    !state.hasVideoEvidence &&
+                    state.pastedText.isBlank()
+        ) {
+            Text(
+                stringResource(
+                    if (picker == null) Res.string.video_link_web else Res.string.video_link_mobile
+                ),
+                color = InkSecondary,
+                fontSize = 13.sp,
+            )
+        }
+        state.error
+            ?.takeUnless { it == "source_required" }
+            ?.let { Text(stringResource(videoError(it)), color = WineRed, fontSize = 13.sp) }
+        if (showText) {
+            EditorialTextField(
+                value = state.pastedText,
+                onChange = controller::text,
+                label = stringResource(Res.string.video_paste_text),
+                enabled = allowed,
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (picker != null) {
+                if (state.hasVideoEvidence) {
+                    PhotoActionChip(
+                        label = stringResource(Res.string.video_remove),
+                        icon = Icons.Filled.Close,
+                        onClick = controller::removeVideo,
+                        enabled = allowed,
+                    )
+                } else {
+                    PhotoActionChip(
+                        label = stringResource(Res.string.video_select),
+                        icon = Icons.Outlined.VideoLibrary,
+                        onClick = picker,
+                        enabled = allowed,
+                    )
+                }
+            }
+            if (!socialLink || picker != null) {
+                PhotoActionChip(
+                    label =
+                        stringResource(
+                            if (showText) Res.string.video_remove_text
+                            else Res.string.video_add_text
+                        ),
+                    icon = if (showText) Icons.Filled.Close else Icons.Outlined.ContentPaste,
+                    onClick = controller::toggleText,
+                    enabled = allowed,
+                )
+            }
+        }
+    }
     val job = state.job ?: return
     val result = job.result ?: return
     if (!state.review) return
@@ -58,11 +128,21 @@ internal fun VideoImportPanel(vm: RecipeFormViewModel, url: String, language: St
 
 @Composable
 private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit) {
-    LinearProgressIndicator(
-        modifier = Modifier.fillMaxWidth(),
-        color = Accent,
-        trackColor = AccentLight,
-    )
+    val progress = state.localProgress
+    if (progress != null) {
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth(),
+            color = Accent,
+            trackColor = AccentLight,
+        )
+    } else {
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = Accent,
+            trackColor = AccentLight,
+        )
+    }
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -70,11 +150,9 @@ private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit)
     ) {
         Text(
             stringResource(
-                when (state.job?.stage) {
-                    "transcribing" -> Res.string.video_progress_transcribe
-                    "extracting" -> Res.string.video_progress_extract
-                    else -> Res.string.video_progress_fetch
-                }
+                if (state.fetching) Res.string.video_progress_fetch
+                else if (progress != null) Res.string.video_progress_transcribe
+                else Res.string.video_progress_extract
             ),
             modifier = Modifier.weight(1f),
             color = InkPrimary,
@@ -86,29 +164,6 @@ private fun VideoImportProgress(state: VideoImportUiState, onCancel: () -> Unit)
             onClick = onCancel,
         )
     }
-}
-
-@Composable
-private fun VideoImportRetry(
-    error: String,
-    text: String,
-    onText: (String) -> Unit,
-    onRetry: () -> Unit,
-) {
-    Text(stringResource(videoError(error)), color = WineRed, fontSize = 13.sp)
-    EditorialTextField(
-        value = text,
-        onChange = onText,
-        label = stringResource(Res.string.video_paste_text),
-        minLines = 3,
-    )
-    PhotoActionChip(
-        label = stringResource(Res.string.video_retry),
-        icon = Icons.Outlined.Refresh,
-        accent = true,
-        maxLines = 2,
-        onClick = onRetry,
-    )
 }
 
 @Composable
@@ -190,14 +245,12 @@ private fun VideoSourceDetails(
     warnings: List<String>,
     url: String,
 ) {
-    Text(
+    val attribution =
         listOfNotNull(job.source?.title, job.source?.author)
             .filter(String::isNotBlank)
             .joinToString(" · ")
-            .ifBlank { url },
-        color = InkSecondary,
-        fontSize = 12.sp,
-    )
+            .ifBlank { job.source?.url?.ifBlank { null } ?: url }
+    if (attribution.isNotBlank()) Text(attribution, color = InkSecondary, fontSize = 12.sp)
     if ("description_only" in warnings) {
         Text(stringResource(Res.string.video_caption_only), color = InkSecondary, fontSize = 12.sp)
     }
@@ -212,7 +265,6 @@ private fun VideoSourceDetails(
     )
     if (expanded) {
         HorizontalDivider(color = BorderRule)
-        Text(stringResource(Res.string.video_source_limit), color = InkSecondary, fontSize = 13.sp)
         warnings
             .distinct()
             .filterNot { it == "description_only" }
@@ -259,6 +311,8 @@ private fun videoError(code: String) =
         "video_unavailable" -> Res.string.video_error_unavailable
         "not_configured",
         "provider_not_configured" -> Res.string.video_not_configured
+        "update_required" -> Res.string.video_update_required
+        "processing_failed" -> Res.string.video_processing_failed
         "connection_failed" -> Res.string.video_error_connection
         "deadline_exceeded" -> Res.string.video_error_timeout
         "source_too_large" -> Res.string.video_error_large

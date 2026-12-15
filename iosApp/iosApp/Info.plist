@@ -19,6 +19,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>MirabelleShareGroup</key>
+	<string>$(MIRABELLE_SHARE_GROUP)</string>
 	<key>MirabelleApiOrigin</key>
 	<string>$(MIRABELLE_API_ORIGIN)</string>
 	<key>MirabelleEnvironment</key>

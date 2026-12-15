@@ -73,6 +73,7 @@ class VideoSettlementTest {
                                 )
                             )
                         "/v1/ai/v1/completions" -> {
+                            assertFalse((request.body as TextContent).text.contains("abcdefghijk"))
                             extractions.incrementAndGet()
                             val result =
                                 VideoExtractionDto(
@@ -91,8 +92,9 @@ class VideoSettlementTest {
                                     (request.body as TextContent).text
                                 )
                             when (input.action) {
-                                "status" -> """{"enabled":true}"""
+                                "status" -> """{"enabled":true,"acceptsDeviceEvidence":true}"""
                                 "begin" -> {
+                                    assertEquals("", input.url)
                                     begins.incrementAndGet()
                                     "{}"
                                 }
@@ -141,7 +143,7 @@ class VideoSettlementTest {
                             pastedText = "200 g flour. Mix flour.",
                         )
                     try {
-                        val first = VideoImportService(null, ai, gateway, firstScope, true, clock)
+                        val first = VideoImportService(ai, gateway, firstScope, true, clock)
                         first.create("alice", request)
                         withTimeout(5000) { firstFinish.await() }
                         firstScope.coroutineContext.job.cancelAndJoin()
@@ -156,7 +158,6 @@ class VideoSettlementTest {
                         }
                         val restarted =
                             VideoImportService(
-                                null,
                                 ai,
                                 gateway,
                                 secondScope,
@@ -182,7 +183,7 @@ class VideoSettlementTest {
                         assertNull(restarted.get("bob", request.requestId))
                         val fresh =
                             restarted.create("alice", request.copy(requestId = "fresh-import-123"))
-                        assertEquals("fetching", fresh.stage)
+                        assertEquals("queued", fresh.stage)
                     } finally {
                         firstScope.coroutineContext.job.cancelAndJoin()
                         secondScope.coroutineContext.job.cancelAndJoin()

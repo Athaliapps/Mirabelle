@@ -22,7 +22,7 @@ verify:
       - .gradle-ci/caches/
       - .gradle-ci/wrapper/
   script:
-    - sdkmanager --install 'platforms;android-37.1'
+    - sdkmanager --install 'platforms;android-37.1' 'cmake;4.1.2'
     # The verify job exports an unmodified checkout; avoid Git ownership/access
     # checks inside the build image by supplying provenance from the runner.
     - >-
@@ -36,6 +36,7 @@ verify:
       :server:test
       :composeApp:compileKotlinMetadata
       :composeApp:compileDevelopmentExecutableKotlinWasmJs
+      :composeApp:testAndroidHostTest
       :androidApp:assembleDebug
       --no-daemon
 
@@ -51,16 +52,13 @@ verify:
     DOCKER_CERT_PATH: "/certs/client"
     DOCKER_BUILDKIT: "1"
 
-verify-video-worker:
+verify-compose:
   extends: .docker-engine
   stage: verify
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
     - docker compose --env-file .env.example config -q
-    - docker compose --env-file .env.example --profile video config -q
-    - docker build --platform linux/amd64 --tag mirabelle-video-worker:ci videoWorker
-    - docker run --rm --network none --entrypoint /opt/video/bin/python mirabelle-video-worker:ci -m unittest discover -v
 
 publish-docker:
   extends: .docker-engine
@@ -71,9 +69,6 @@ publish-docker:
   resource_group: container-registry-publish
   variables:
     SMOKE_CONTAINER: "mirabelle-ci-smoke"
-  artifacts:
-    paths:
-      - video-worker-image.txt
   rules:
     - if: "$CI_COMMIT_TAG"
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -141,15 +136,7 @@ publish-docker:
       test "$(jq -r '.status' health.json)" = "ok"
       test "$(jq -r '.version' health.json)" = "$PACKAGE_VERSION"
       docker rm --force "$SMOKE_CONTAINER"
-
-      WORKER_REPO="${CI_REGISTRY_IMAGE}/video-worker"
-      WORKER_IMAGE="${WORKER_REPO}:sha-${CI_COMMIT_SHA}"
-      docker build --platform linux/amd64 --pull \
-        --label "org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --label "org.opencontainers.image.revision=${CI_COMMIT_SHA}" \
-        --tag "$WORKER_IMAGE" videoWorker
-      docker run --rm --network none --entrypoint /opt/video/bin/python "$WORKER_IMAGE" -m unittest discover -v
-      scripts/smoke-video-compose.sh "$CANDIDATE_IMAGE" "$WORKER_IMAGE"
+      scripts/smoke-video-compose.sh "$CANDIDATE_IMAGE"
 
       printf '%s\n' "$CI_REGISTRY_PASSWORD" \
         | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
@@ -158,12 +145,6 @@ publish-docker:
       docker tag "$CANDIDATE_IMAGE" "$SHA_IMAGE"
       docker push "$VERSION_IMAGE"
       docker push "$SHA_IMAGE"
-      docker push "$WORKER_IMAGE"
-      docker image inspect "$WORKER_IMAGE" | jq -er --arg repo "$WORKER_REPO" '
-        [.[0].RepoDigests[] | select(startswith($repo + "@sha256:"))] | unique |
-        if length == 1 then .[0] else error("Missing unique worker digest") end
-      ' > video-worker-image.txt
-
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         if [ "$CI_COMMIT_TAG" != "$PACKAGE_VERSION" ]; then
           TAG_IMAGE="${CI_REGISTRY_IMAGE}:${CI_COMMIT_TAG}"

@@ -6,8 +6,43 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		798DE75BC8F74D7AA065D401 /* Share.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 798DE75BC8F74D7AA065D402 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		798DE75BC8F74D7AA065D403 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A38C2EC94D91F9656A441D39 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 798DE75BC8F74D7AA065D404;
+			remoteInfo = Share;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		798DE75BC8F74D7AA065D405 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (798DE75BC8F74D7AA065D401 /* Share.appex in Embed App Extensions */, );
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		798DE75BC8F74D7AA065D406 = {
+			isa = PBXTargetDependency;
+			target = 798DE75BC8F74D7AA065D404 /* Share */;
+			targetProxy = 798DE75BC8F74D7AA065D403;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin PBXFileReference section */
 		88EEE12F03F39994285D3CD7 /* Mirabelle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mirabelle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		798DE75BC8F74D7AA065D402 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -17,6 +52,11 @@
 				Info.plist,
 			);
 			target = 0D4D4346D63FD7ADE9D9ED89 /* iosApp */;
+		};
+		798DE75BC8F74D7AA065D407 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, );
+			target = 798DE75BC8F74D7AA065D404 /* Share */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -34,6 +74,17 @@
 			path = iosApp;
 			sourceTree = "<group>";
 		};
+		798DE75BC8F74D7AA065D408 /* ShareExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (798DE75BC8F74D7AA065D407, );
+			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		798DE75BC8F74D7AA065D409 /* ShareCore */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ShareCore;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,6 +95,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		798DE75BC8F74D7AA065D40C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -51,6 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				88EEE12F03F39994285D3CD7 /* Mirabelle.app */,
+				798DE75BC8F74D7AA065D402 /* Share.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -59,7 +117,9 @@
 			isa = PBXGroup;
 			children = (
 				5271FA10A78F47C021E192B2 /* Configuration */,
+				798DE75BC8F74D7AA065D408 /* ShareExtension */,
 				ED42B07473165949495F1111 /* iosApp */,
+				798DE75BC8F74D7AA065D409 /* ShareCore */,
 				2B7ECEDC60DEE98D1A163D0A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -72,16 +132,20 @@
 			buildConfigurationList = E7D102ABEBF247C46C658250 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
 				D6A2A3F1B9D4C051881D2B85 /* Compile Kotlin Framework */,
+				798DE75BC8F74D7AA065D40E /* Build whisper.cpp */,
 				B25FF220450711E9B59AD6F0 /* Sources */,
 				7F2CB3DCF58E5F95AB87F520 /* Frameworks */,
 				8FB9065066952C71A0BE2F97 /* Resources */,
+				798DE75BC8F74D7AA065D405 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				798DE75BC8F74D7AA065D406,
 			);
 			fileSystemSynchronizedGroups = (
 				ED42B07473165949495F1111 /* iosApp */,
+				798DE75BC8F74D7AA065D409 /* ShareCore */,
 			);
 			name = iosApp;
 			packageProductDependencies = (
@@ -89,6 +153,25 @@
 			productName = iosApp;
 			productReference = 88EEE12F03F39994285D3CD7 /* Mirabelle.app */;
 			productType = "com.apple.product-type.application";
+		};
+		798DE75BC8F74D7AA065D404 /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 798DE75BC8F74D7AA065D40A;
+			buildPhases = (
+				798DE75BC8F74D7AA065D40B /* Sources */,
+				798DE75BC8F74D7AA065D40C /* Frameworks */,
+				798DE75BC8F74D7AA065D40D /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				798DE75BC8F74D7AA065D408 /* ShareExtension */,
+				798DE75BC8F74D7AA065D409 /* ShareCore */,
+			);
+			name = Share;
+			productName = Share;
+			productReference = 798DE75BC8F74D7AA065D402 /* Share.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -119,6 +202,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				798DE75BC8F74D7AA065D404 /* Share */,
 				0D4D4346D63FD7ADE9D9ED89 /* iosApp */,
 			);
 		};
@@ -130,6 +214,12 @@
 			buildActionMask = 2147483647;
 			files = (
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		798DE75BC8F74D7AA065D40D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -154,6 +244,20 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/scripts/build-framework.sh\"\n";
 		};
+		798DE75BC8F74D7AA065D40E /* Build whisper.cpp */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Build whisper.cpp";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ggml-base-q5_1.bin",
+				"$(TARGET_TEMP_DIR)/whisper/lib/libwhisper.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/build-whisper.sh\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -162,6 +266,12 @@
 			buildActionMask = 2147483647;
 			files = (
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		798DE75BC8F74D7AA065D40B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -173,10 +283,19 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Configuration/Share.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../build/device-video/whisper.cpp/include",
+					"$(SRCROOT)/../build/device-video/whisper.cpp/ggml/include",
+				);
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(TARGET_TEMP_DIR)/whisper/lib", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lwhisper", "-lggml", "-lggml-base", "-lggml-cpu", "-lc++", "-framework", Accelerate, );
+				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/Video/WhisperBridge.h";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
@@ -324,7 +443,16 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Configuration/Share.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../build/device-video/whisper.cpp/include",
+					"$(SRCROOT)/../build/device-video/whisper.cpp/ggml/include",
+				);
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(TARGET_TEMP_DIR)/whisper/lib", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lwhisper", "-lggml", "-lggml-base", "-lggml-cpu", "-lc++", "-framework", Accelerate, );
+				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/Video/WhisperBridge.h";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
 				DEVELOPMENT_TEAM = "${TEAM_ID}";
@@ -341,6 +469,44 @@
 					"@executable_path/Frameworks",
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		798DE75BC8F74D7AA065D410 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Configuration/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mirabelle.app.ios.$(MIRABELLE_ENVIRONMENT).share";
+				PRODUCT_NAME = Share;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		798DE75BC8F74D7AA065D411 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = Configuration/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				PRODUCT_BUNDLE_IDENTIFIER = "com.mirabelle.app.ios.$(MIRABELLE_ENVIRONMENT).share";
+				PRODUCT_NAME = Share;
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -363,6 +529,15 @@
 			buildConfigurations = (
 				215E7982C90549F537EA3F2C /* Debug */,
 				E038A41B534D4C15E1300A30 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		798DE75BC8F74D7AA065D40A /* Build configuration list for Share */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				798DE75BC8F74D7AA065D410 /* Debug */,
+				798DE75BC8F74D7AA065D411 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

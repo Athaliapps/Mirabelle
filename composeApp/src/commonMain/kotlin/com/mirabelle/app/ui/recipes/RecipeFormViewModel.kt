@@ -6,6 +6,8 @@ import com.mirabelle.app.i18n.UiText
 import com.mirabelle.app.images.EditableImage
 import com.mirabelle.app.images.ImageSelectionError
 import com.mirabelle.app.images.PickedImage
+import com.mirabelle.app.video.LocalVideo
+import com.mirabelle.app.video.SharedRecipe
 import com.mirabelle.shared.dto.RecipeIngredientDto
 import com.mirabelle.shared.dto.RecipeMutationDto
 import com.mirabelle.shared.dto.RecipePhotoRecognitionResponseDto
@@ -18,6 +20,7 @@ import com.mirabelle.shared.repository.VideoImportRepository
 import com.mirabelle.shared.usecase.CreateRecipeUseCase
 import com.mirabelle.shared.usecase.DeleteRecipeUseCase
 import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
+import com.mirabelle.shared.usecase.FetchPublicVideoUseCase
 import com.mirabelle.shared.usecase.GetRecipeDetailUseCase
 import com.mirabelle.shared.usecase.ImportRecipeUseCase
 import com.mirabelle.shared.usecase.RecognizeRecipePhotoUseCase
@@ -109,11 +112,17 @@ class RecipeFormViewModel(
     private val recognizeRecipePhoto: RecognizeRecipePhotoUseCase,
     private val testScope: CoroutineScope? = null,
     videoRepository: VideoImportRepository? = null,
+    fetchPublicVideo: FetchPublicVideoUseCase? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RecipeFormState(isLoading = recipeId != null))
     val state: StateFlow<RecipeFormState> = _state.asStateFlow()
     internal val videoImport =
-        VideoImportController(videoRepository, testScope ?: viewModelScope, ::applyVideoDraft)
+        VideoImportController(
+            videoRepository,
+            testScope ?: viewModelScope,
+            ::applyVideoDraft,
+            fetchPublicVideo,
+        )
 
     private val scope
         get() = testScope ?: viewModelScope
@@ -493,7 +502,7 @@ class RecipeFormViewModel(
                 name = draft.name,
                 time = draft.time?.toString().orEmpty(),
                 servings = draft.servings?.toString().orEmpty(),
-                sourceUrl = url,
+                sourceUrl = url.ifBlank { null },
                 ingredients =
                     draft.ingredients
                         .mapIndexed { index, i ->
@@ -530,14 +539,40 @@ class RecipeFormViewModel(
     }
 
     fun updateImportUrl(value: String) = edit {
-        if (value.trim() != it.importUrl.trim()) videoImport.resetSource()
+        if (value.trim() != it.importUrl.trim()) {
+            val draft = videoImport.state.value
+            videoImport.resetSource()
+            if (!VideoImportRepository.isVideoUrl(it.importUrl) && draft.showText && !draft.review)
+                videoImport.text(draft.pastedText)
+        }
         it.copy(importUrl = value, error = null)
+    }
+
+    internal fun importSharedRecipe(share: SharedRecipe, language: String) {
+        videoImport.language = language
+        updateImportUrl(share.url)
+        if (share.text.isNotBlank()) videoImport.text(share.text)
+        importVideo(share.video, sharedLink = share.readLink)
+    }
+
+    internal fun importVideo(video: LocalVideo? = null, sharedLink: Boolean = false) {
+        if (
+            !canChangeScanPhotos() || _state.value.isPhotoScanning || videoImport.state.value.busy
+        ) {
+            video?.close()
+            return
+        }
+        cancelPhotoScan()
+        importJob?.cancel()
+        videoImport.start(_state.value.importUrl.trim(), video, sharedLink)
     }
 
     fun importFromUrl() {
         val url = _state.value.importUrl.trim()
         if (
-            url.isBlank() ||
+            (url.isBlank() &&
+                videoImport.state.value.pastedText.isBlank() &&
+                !videoImport.state.value.hasVideoEvidence) ||
                 _state.value.isImporting ||
                 videoImport.state.value.busy ||
                 _state.value.isPhotoScanning ||
@@ -547,9 +582,8 @@ class RecipeFormViewModel(
         )
             return
         cancelPhotoScan()
-        if (VideoImportRepository.isVideoUrl(url)) {
-            importJob?.cancel()
-            videoImport.start(url)
+        if (url.isBlank() || VideoImportRepository.isVideoUrl(url)) {
+            importVideo()
             return
         }
         videoImport.dismiss()
@@ -772,11 +806,11 @@ class RecipeFormViewModel(
     }
 
     private fun load() {
+        if (recipeId == null) {
+            _state.value = RecipeFormState()
+            return
+        }
         scope.launch {
-            if (recipeId == null) {
-                _state.value = RecipeFormState()
-                return@launch
-            }
             _state.update { it.copy(isLoading = true, saved = false, error = null) }
             try {
                 val recipe = getRecipeDetail(recipeId)

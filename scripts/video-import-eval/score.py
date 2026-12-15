@@ -1,12 +1,39 @@
 #!/usr/bin/env python3
 """Offline, fail-closed release gate for human-annotated video-import evaluations."""
+import argparse
 import json
+import math
+import statistics
 import sys
 from collections import Counter
 from pathlib import Path
 
 
-def score(path):
+def device_metrics(rows):
+    fallback = Counter()
+    for row in rows:
+        mode = row.get("fallback")
+        if mode not in ("none", "file", "text"):
+            raise ValueError("Record fallback as none, file, or text")
+        if mode != "none":
+            if row["retrieval_success"]:
+                raise ValueError("Do not credit fallback as automatic retrieval")
+            fallback[mode] += 1
+        for key in ("latency_ms", "peak_memory_mb", "battery_drop_percent"):
+            value = row.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Missing or invalid {key}")
+        if row["battery_drop_percent"] > 100 or row["peak_memory_mb"] == 0:
+            raise ValueError("Invalid physical device readings")
+    return {
+        "fallback": dict(fallback),
+        "median_latency_ms": statistics.median(row["latency_ms"] for row in rows),
+        "peak_memory_mb": max(row["peak_memory_mb"] for row in rows),
+        "mean_battery_drop_percent": statistics.mean(row["battery_drop_percent"] for row in rows),
+    }
+
+
+def score(path, device=False):
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     if len(rows) != 60 or len({r['id'] for r in rows}) != 60 or len({r['url'] for r in rows}) != 60:
         raise ValueError('Require exactly 60 distinct videos and case IDs')
@@ -38,12 +65,19 @@ def score(path):
     missing = [r for r in rows if r['missing_information_case']]
     invented = sum(r['invented_numeric'] for r in missing)
     passed = all(v >= .9 for v in retrieval.values()) and precision >= .95 and bool(missing) and invented == 0
-    return {'retrieval_by_platform': retrieval, 'numeric_precision': precision, 'missing_case_invented_numbers': invented, 'release_gate_passed': passed}
+    result = {'retrieval_by_platform': retrieval, 'numeric_precision': precision, 'missing_case_invented_numbers': invented, 'release_gate_passed': passed}
+    if device:
+        result.update(device_metrics(rows))
+    return result
 
 
 if __name__ == '__main__':
     try:
-        result = score(Path(sys.argv[1]))
+        parser = argparse.ArgumentParser()
+        parser.add_argument('results', type=Path)
+        parser.add_argument('--device', action='store_true', help='Require on-device measurements')
+        args = parser.parse_args()
+        result = score(args.results, args.device)
         print(json.dumps(result, indent=2))
         sys.exit(0 if result['release_gate_passed'] else 1)
     except (KeyError, ValueError, OSError, IndexError) as error:

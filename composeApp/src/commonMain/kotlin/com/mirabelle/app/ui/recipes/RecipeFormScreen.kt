@@ -85,6 +85,7 @@ import com.mirabelle.app.ui.forms.HeroPhotoFrame
 import com.mirabelle.app.ui.forms.IngredientEditorRow
 import com.mirabelle.app.ui.forms.PhotoActionChip
 import com.mirabelle.app.ui.forms.rememberFormViewModelKey
+import com.mirabelle.shared.repository.VideoImportRepository
 import mirabelle.composeapp.generated.resources.Res
 import mirabelle.composeapp.generated.resources.action_cancel
 import mirabelle.composeapp.generated.resources.action_choose_image
@@ -120,7 +121,6 @@ import mirabelle.composeapp.generated.resources.sort_rating
 import mirabelle.composeapp.generated.resources.title_edit_recipe
 import mirabelle.composeapp.generated.resources.title_new_recipe
 import mirabelle.composeapp.generated.resources.video_change_source
-import mirabelle.composeapp.generated.resources.video_import_hint
 import mirabelle.composeapp.generated.resources.video_import_ready
 import mirabelle.composeapp.generated.resources.video_quantity_unknown
 import org.jetbrains.compose.resources.stringResource
@@ -128,7 +128,12 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Unit = onDone) {
+fun RecipeFormScreen(
+    recipeId: String?,
+    onDone: () -> Unit,
+    onDeleted: () -> Unit = onDone,
+    shareId: String? = null,
+) {
     val viewModelKey = rememberFormViewModelKey(prefix = "recipe-form", entityId = recipeId)
     val viewModel: RecipeFormViewModel =
         koinViewModel(key = viewModelKey, parameters = { parametersOf(recipeId) })
@@ -136,7 +141,12 @@ fun RecipeFormScreen(recipeId: String?, onDone: () -> Unit, onDeleted: () -> Uni
     val videoState by viewModel.videoImport.state.collectAsState()
     val languageCode = LanguageState.current.code
 
-    LaunchedEffect(recipeId) { viewModel.reload() }
+    LaunchedEffect(viewModel, shareId) {
+        viewModel.reload()
+        shareId?.let(com.mirabelle.app.video.VideoShares::take)?.let {
+            viewModel.importSharedRecipe(it, languageCode)
+        }
+    }
     DisposableEffect(viewModel) { onDispose { viewModel.leaveForm() } }
 
     val isEditing = recipeId != null
@@ -307,11 +317,6 @@ private fun ImportFromUrlEditor(
             else null,
     ) {
         if (!imported) {
-            Text(
-                stringResource(Res.string.video_import_hint),
-                color = InkSecondary,
-                fontSize = 13.sp,
-            )
             if (compact) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     EditorialTextField(
@@ -319,11 +324,6 @@ private fun ImportFromUrlEditor(
                         onChange = viewModel::updateImportUrl,
                         label = stringResource(Res.string.field_import_url),
                         enabled = !state.isPhotoScanning && !state.isSaving,
-                    )
-                    ImportButton(
-                        state = state,
-                        onClick = viewModel::importFromUrl,
-                        videoBusy = videoState.busy,
                     )
                 }
             } else {
@@ -342,12 +342,15 @@ private fun ImportFromUrlEditor(
                     ImportButton(
                         state = state,
                         onClick = viewModel::importFromUrl,
-                        videoBusy = videoState.busy,
+                        videoState = videoState,
                     )
                 }
             }
         }
         VideoImportPanel(viewModel, state.importUrl, languageCode)
+        if (!imported && compact) {
+            ImportButton(state, viewModel::importFromUrl, videoState)
+        }
         if (imported && compact) {
             PhotoActionChip(
                 label = stringResource(Res.string.video_change_source),
@@ -359,11 +362,20 @@ private fun ImportFromUrlEditor(
 }
 
 @Composable
-private fun ImportButton(state: RecipeFormState, onClick: () -> Unit, videoBusy: Boolean = false) {
+private fun ImportButton(
+    state: RecipeFormState,
+    onClick: () -> Unit,
+    videoState: VideoImportUiState,
+) {
+    val videoBusy = videoState.busy
+    val webLink =
+        state.importUrl.isNotBlank() &&
+            (!VideoImportRepository.isVideoUrl(state.importUrl) ||
+                (com.mirabelle.app.video.supportsPublicVideoLinks && videoState.enabled != false))
     Button(
         onClick = onClick,
         enabled =
-            state.importUrl.isNotBlank() &&
+            (webLink || videoState.pastedText.isNotBlank() || videoState.hasVideoEvidence) &&
                 !state.isImporting &&
                 !videoBusy &&
                 !state.isPhotoScanning &&

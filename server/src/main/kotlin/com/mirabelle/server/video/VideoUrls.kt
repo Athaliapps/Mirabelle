@@ -6,13 +6,13 @@ import java.net.URLDecoder
 object VideoUrls {
     fun normalize(raw: String): String {
         require(raw.length <= 2048) { "invalid_url" }
-        val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: error("invalid_url")
+        val uri = requireNotNull(runCatching { URI(raw.trim()) }.getOrNull()) { "invalid_url" }
         require(
             uri.scheme == "https" && uri.userInfo == null && uri.port == -1 && uri.fragment == null
         ) {
             "invalid_url"
         }
-        val host = uri.host?.lowercase() ?: error("invalid_url")
+        val host = requireNotNull(uri.host?.lowercase()) { "invalid_url" }
         val path = uri.path.orEmpty()
         val query =
             uri.rawQuery.orEmpty().split('&').associate {
@@ -53,6 +53,10 @@ object VideoUrls {
         )
             return "https://www.tiktok.com${path.trimEnd('/')}/"
         if (host in setOf("instagram.com", "www.instagram.com")) {
+            if (path.matches(Regex("/share/(?:reel/)?[A-Za-z0-9_-]+/?")))
+                return "https://www.instagram.com" + path.trimEnd('/') + "/"
+            val post = Regex("/(?:[A-Za-z0-9_.]{1,30}/)?p/([A-Za-z0-9_-]+)/?").matchEntire(path)
+            if (post != null) return "https://www.instagram.com/p/" + post.groupValues[1] + "/"
             val reel =
                 Regex("/(?:[A-Za-z0-9_.]{1,30}/)?reels?/([A-Za-z0-9_-]+)/?").matchEntire(path)
             if (reel != null) return "https://www.instagram.com/reel/${reel.groupValues[1]}/"
@@ -64,6 +68,7 @@ object VideoUrls {
         when (URI(url).host) {
             "www.youtube.com" -> "youtube"
             "www.instagram.com" -> "instagram"
+            null -> "device"
             else -> "tiktok"
         }
 }

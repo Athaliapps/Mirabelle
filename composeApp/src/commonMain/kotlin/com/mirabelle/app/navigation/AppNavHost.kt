@@ -57,6 +57,9 @@ fun AppNavHost(
     androidx.compose.runtime.LaunchedEffect(backStack.lastOrNull()) {
         if (backStack.lastOrNull() != Route.RecipeImages) recipeImagesViewModel.close()
     }
+    com.mirabelle.app.video.SharedRecipePrompt(backStack.lastOrNull()) { shareId ->
+        backStack.add(Route.RecipeForm(shareId = shareId))
+    }
     NavDisplay(
         backStack = backStack,
         transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
@@ -213,6 +216,7 @@ fun AppNavHost(
                 entry<Route.RecipeForm> { key ->
                     RecipeFormScreen(
                         recipeId = key.id,
+                        shareId = key.shareId,
                         onDone = {
                             backStack.removeLastOrNull()
                             recipeListRefreshKey++

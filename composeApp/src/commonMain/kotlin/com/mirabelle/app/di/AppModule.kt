@@ -88,6 +88,8 @@ val appModule = module {
             createRecipe = get(),
             importRecipe = get(),
             videoRepository = get(),
+            fetchPublicVideo =
+                if (com.mirabelle.app.video.supportsPublicVideoLinks) get() else null,
             updateRecipe = get(),
             deleteRecipe = get(),
             enrichWinePairingNotes = get(),

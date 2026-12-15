@@ -7,6 +7,8 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.CachePolicy
 import com.mirabelle.app.auth.AuthCredentialStore
 import com.mirabelle.app.di.allModules
+import com.mirabelle.app.video.IosVideo
+import com.mirabelle.app.video.IosVideoDownload
 import com.mirabelle.shared.auth.*
 import com.mirabelle.shared.di.IosConnection
 import com.mirabelle.shared.di.provideHttpClient
@@ -32,6 +34,10 @@ interface IosNativeServices {
     fun pickImage(camera: Boolean, maxEdge: Int, completion: (ByteArray?, String?) -> Unit)
 
     fun pickImages(camera: Boolean, maxImages: Int, completion: (List<ByteArray>?, String?) -> Unit)
+
+    fun beginVideoDownload(): IosVideoDownload?
+
+    fun pickVideo(completion: (IosVideo?) -> Unit)
 
     fun importArchive(completion: (String?, ByteArray?, String?) -> Unit)
 

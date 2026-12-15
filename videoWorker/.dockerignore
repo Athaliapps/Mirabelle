@@ -1,5 +1,0 @@
-*
-!Dockerfile
-!worker.py
-!downloader.py
-!test_*.py

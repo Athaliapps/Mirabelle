@@ -34,7 +34,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install Android compile SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1" "cmake;4.1.2"'
 
       - name: Install Wasm runtime dependency
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libatomic1
@@ -53,6 +53,9 @@ jobs:
 
       - name: Compile Wasm development executable
         run: ./gradlew :composeApp:compileDevelopmentExecutableKotlinWasmJs --no-daemon
+
+      - name: Run Android host tests
+        run: ./gradlew :composeApp:testAndroidHostTest --no-daemon
 
       - name: Assemble Android debug app
         run: ./gradlew :androidApp:assembleDebug --no-daemon
@@ -74,11 +77,8 @@ jobs:
           sed -i 's/^mirabelle.version=.*/mirabelle.version=0.0.0/' gradle.properties
           docker build --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci .
 
-      - name: Test the video worker offline
-        run: |
-          docker build --tag mirabelle-video-worker:ci videoWorker
-          docker run --rm --network none --entrypoint /opt/video/bin/python mirabelle-video-worker:ci -m unittest discover -v
-          scripts/smoke-video-compose.sh mirabelle:ci mirabelle-video-worker:ci
+      - name: Check text and video import configuration
+        run: scripts/smoke-video-compose.sh mirabelle:ci
 
       - name: Run production image health smoke
         run: |

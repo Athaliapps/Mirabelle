@@ -119,6 +119,9 @@ fun App() {
                     },
                 )
             }
+            DisposableEffect(authState.accountKey) {
+                onDispose { com.mirabelle.app.video.VideoShares.clear() }
+            }
             key(authState.accountKey) {
                 val accountStore = remember { ViewModelStore() }
                 val accountOwner =

@@ -5,6 +5,13 @@ import kotlin.test.*
 
 class VideoMeasurementValidationTest {
     @Test
+    fun recognizesAnEquivalentMeasureInParentheses() {
+        val quote = "1 cuillère à café de levure chimique (5 g)"
+        assertEquals(quote, VideoMeasurementEvidence.equivalentMeasure(listOf(quote)))
+        assertNull(VideoMeasurementEvidence.equivalentMeasure(listOf("1/2 tsp salt")))
+    }
+
+    @Test
     fun aShortQuoteCannotTurnAnUnclearSpokenOvenSettingIntoMinutes() {
         val passage = VideoMeasurementEvidence.Passage("Bake it 430 minutes.", 0, true)
         assertTrue(passage.containsQuote("430 minutes"))

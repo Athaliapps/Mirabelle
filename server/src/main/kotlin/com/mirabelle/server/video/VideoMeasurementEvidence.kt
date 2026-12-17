@@ -216,7 +216,7 @@ internal object VideoMeasurementEvidence {
             RegexOption.IGNORE_CASE,
         )
     private val alternative =
-        Regex("""\p{L}\s*(?:/|=|\bor\b|\bou\b)\s*\d""", RegexOption.IGNORE_CASE)
+        Regex("""\p{L}\s*(?:/|=|\bor\b|\bou\b|\()\s*\d""", RegexOption.IGNORE_CASE)
     private val partOfOne = Regex("""^\s*of\s+an?\s+\p{L}""")
     private val commentStart =
         Regex(

@@ -248,6 +248,59 @@ class PublicVideoRepositoryTest {
     }
 
     @Test
+    fun usesSecondTrackAndFallsBackToPublicTranscriptWhenFilesAreEmpty() = runBlocking {
+        val captions = "https://www.youtube.com/api/timedtext?v=abcdefghijk"
+        val transcript = """{"events":[{"tStartMs":1000,"segs":[{"utf8":"Whisk two eggs."}]}]}"""
+        for (empty in listOf(true, false)) {
+            var panels = 0
+            val subject =
+                KtorPublicVideoRepository({ id ->
+                    assertEquals("abcdefghijk", id)
+                    panels++
+                    transcript
+                }) {
+                    HttpClient(
+                        MockEngine { req ->
+                            when (req.url.encodedPath) {
+                                "/watch" ->
+                                    respond(
+                                        """var ytInitialPlayerResponse={"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abcdefghijk","lengthSeconds":"20"},"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"$captions&lang=en","languageCode":"en"},{"baseUrl":"$captions&lang=fr","languageCode":"fr"}]}}};""",
+                                        headers = page,
+                                    )
+                                "/api/timedtext" -> {
+                                    assertEquals(
+                                        "https://www.youtube.com/watch?v=abcdefghijk",
+                                        req.headers["Referer"],
+                                    )
+                                    respond(
+                                        if (empty || req.url.parameters["lang"] == "en") ""
+                                        else transcript
+                                    )
+                                }
+                                else -> error("Unexpected site")
+                            }
+                        }
+                    ) {
+                        followRedirects = false
+                    }
+                }
+            val result = subject.read("https://youtu.be/abcdefghijk", "en") { error("No media") }
+            assertEquals("Whisk two eggs.", result.segments.single().text)
+            assertEquals(1000L, result.segments.single().offsetMs)
+            assertEquals(if (empty) 1 else 0, panels)
+        }
+    }
+
+    @Test
+    fun dropsStandaloneSpeechWeightsButPreservesVisualAmountsAndNarration() {
+        val weight = com.mirabelle.shared.dto.VideoTranscriptSegmentDto("1.5kgs", 0L)
+        val label = weight.copy(kind = "visual")
+        val speech = weight.copy(text = "Mix the potatoes with oil")
+        assertEquals(listOf(label), listOf(weight, label).withoutIsolatedMeasurements())
+        assertEquals(listOf(weight, speech), listOf(weight, speech).withoutIsolatedMeasurements())
+    }
+
+    @Test
     fun readsTimedTextAndJsonWithoutInventingTimestamps() {
         val xml =
             publicCaptions(

@@ -1,6 +1,7 @@
 package com.mirabelle.server.video
 
 import com.mirabelle.shared.dto.VideoImportRequestDto
+import com.mirabelle.shared.repository.withoutIsolatedMeasurements
 
 class VideoImportFailure(val code: String) : RuntimeException(code)
 
@@ -29,7 +30,7 @@ internal fun VideoImportRequestDto.validated(maxDurationSeconds: Int): VideoImpo
                 throw VideoImportFailure("invalid_segment")
         }
     }
-    return copy(url = link)
+    return copy(url = link, segments = segments.withoutIsolatedMeasurements())
 }
 
 internal fun VideoImportRequestDto.requireEvidence() {

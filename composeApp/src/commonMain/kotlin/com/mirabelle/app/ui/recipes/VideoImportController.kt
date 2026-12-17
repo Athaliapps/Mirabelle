@@ -5,6 +5,7 @@ import com.mirabelle.shared.dto.*
 import com.mirabelle.shared.repository.VideoDownload
 import com.mirabelle.shared.repository.VideoImportException
 import com.mirabelle.shared.repository.VideoImportRepository
+import com.mirabelle.shared.repository.withoutIsolatedMeasurements
 import com.mirabelle.shared.usecase.FetchPublicVideoUseCase
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
@@ -281,8 +282,9 @@ internal class VideoImportController(
         if (!result.durationSeconds.isFinite() || result.durationSeconds <= 0)
             throw LocalVideoError("duration_unavailable")
         if (result.durationSeconds > 1200) throw LocalVideoError("video_too_long")
-        if (result.segments.isEmpty() && text == null) throw LocalVideoError("insufficient_content")
-        analysis = result.takeIf { it.segments.isNotEmpty() }
+        val segments = result.segments.withoutIsolatedMeasurements()
+        if (segments.isEmpty() && text == null) throw LocalVideoError("insufficient_content")
+        analysis = result.copy(segments = segments).takeIf { segments.isNotEmpty() }
         state.update { it.copy(localProgress = null, hasVideoEvidence = analysis != null) }
     }
 

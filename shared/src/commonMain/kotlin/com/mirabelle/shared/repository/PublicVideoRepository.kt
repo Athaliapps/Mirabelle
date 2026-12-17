@@ -44,8 +44,15 @@ private fun guestClient() =
         }
     }
 
-class KtorPublicVideoRepository(private val createClient: () -> HttpClient = ::guestClient) :
-    PublicVideoRepository {
+class KtorPublicVideoRepository
+internal constructor(
+    private val watchTranscript: suspend (String) -> String?,
+    private val createClient: () -> HttpClient,
+) : PublicVideoRepository {
+    constructor(
+        createClient: () -> HttpClient = ::guestClient
+    ) : this(::readWatchTranscript, createClient)
+
     override suspend fun read(
         url: String,
         language: String,
@@ -62,9 +69,8 @@ class KtorPublicVideoRepository(private val createClient: () -> HttpClient = ::g
                 val description = page.description.trim()
                 if (description.length > 100_000) throw VideoImportException("source_too_large")
                 val segments =
-                    if (page.captions != null && seconds != null) {
-                        optionalSource { client.readCaptions(link, page.captions, seconds) }
-                            .orEmpty()
+                    if (page.captions.isNotEmpty() && seconds != null) {
+                        client.readPublishedText(link, page.captions, seconds)
                     } else emptyList()
                 val downloaded =
                     page.movie?.let { movie ->
@@ -96,6 +102,37 @@ class KtorPublicVideoRepository(private val createClient: () -> HttpClient = ::g
                 client.close()
             }
         }
+
+    private suspend fun HttpClient.readPublishedText(
+        link: PublicVideoLink,
+        tracks: List<String>,
+        seconds: Double,
+    ): List<VideoTranscriptSegmentDto> {
+        val id = link.id ?: return emptyList()
+        if (link.site != VideoSite.YouTube) return emptyList()
+        val valid =
+            tracks.take(8).filter { raw ->
+                val url = optionalSource { secureUrl(raw) }
+                url != null &&
+                    url.host in VideoSite.YouTube.pageHosts &&
+                    url.host != "youtu.be" &&
+                    url.encodedPath == "/api/timedtext" &&
+                    url.parameters.getAll("v") == listOf(id)
+            }
+        if (valid.isEmpty()) return emptyList()
+        for (raw in valid.take(2)) {
+            val result = optionalSource {
+                prepareGet(raw) {
+                        header("Referer", link.url)
+                        timeout { requestTimeoutMillis = 8000 }
+                    }
+                    .execute { response -> publicCaptions(response.textLimited(), seconds) }
+            }
+            if (!result.isNullOrEmpty()) return result
+        }
+        val rendered = withTimeoutOrNull(22000) { watchTranscript(id) } ?: return emptyList()
+        return publicCaptions(rendered, seconds)
+    }
 }
 
 private suspend fun <T> optionalSource(read: suspend () -> T): T? =
@@ -164,21 +201,6 @@ private suspend fun HttpResponse.textLimited(): String {
     val bytes = bodyAsChannel().readBuffer(4_000_001L).readByteArray()
     if (bytes.size > 4_000_000) unavailable()
     return bytes.decodeToString()
-}
-
-private suspend fun HttpClient.readCaptions(
-    link: PublicVideoLink,
-    raw: String,
-    seconds: Double,
-): List<VideoTranscriptSegmentDto> {
-    val url = secureUrl(raw)
-    if (
-        url.host !in setOf("www.youtube.com", "m.youtube.com", "youtube.com") ||
-            url.encodedPath != "/api/timedtext" ||
-            url.parameters["v"] != link.id
-    )
-        unavailable()
-    return publicCaptions(pageText(raw), seconds)
 }
 
 private suspend fun HttpClient.readMovie(

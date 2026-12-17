@@ -5,6 +5,57 @@ import kotlin.test.*
 
 class VideoMeasurementValidationTest {
     @Test
+    fun usesTheCompleteIngredientCitationOnce() {
+        val quote = "half a cup of flour"
+        val recipe = validateIngredient(quote, 0.5, "cup", quantityQuote = "")
+        assertEquals(0.5, recipe.ingredients.single().qty)
+        assertEquals("cup", recipe.ingredients.single().unit)
+        assertEquals(
+            2.0,
+            validateIngredient("deux cuillères à soupe de farine", 2.0, "tbsp")
+                .ingredients
+                .single()
+                .qty,
+        )
+        assertEquals(
+            1.0,
+            validateIngredient("1 quart of flour", 1.0, "qt").ingredients.single().qty,
+        )
+    }
+
+    @Test
+    fun recoversOnlyAnExplicitAmountForTheCitedFood() {
+        val ingredient = validateIngredient("250 g flour", null, "").ingredients.single()
+        assertEquals(250.0, ingredient.qty)
+        assertEquals("g", ingredient.unit)
+        for (quote in listOf("250 g sugar", "250–300 g flour", "1.5kgs, flour", "flour")) {
+            assertNull(validateIngredient(quote, null, "").ingredients.single().qty, quote)
+        }
+        val sound = validateIngredient("1.5kgs. flour", 1.5, "kg", "1.5kgs", "flour")
+        assertNull(sound.ingredients.single().qty)
+        assertTrue(sound.warnings.any { it.startsWith("missing_quantity") })
+    }
+
+    @Test
+    fun rejectsRangeEndpointsAndDurationsAsCounts() {
+        for (quote in listOf("2 to 3 eggs", "2–3 eggs", "3 minutes")) {
+            assertNull(validateIngredient(quote, 3.0, "").ingredients.single().qty)
+        }
+    }
+
+    @Test
+    fun checksStepNumbersWithTheirUnits() {
+        fun supported(step: String, vararg quotes: String) =
+            VideoMeasurementEvidence.supportsStep(step, quotes.toList())
+        assertFalse(supported("Cook for 5 to 7 minutes.", "puissance 5 à 7"))
+        assertFalse(supported("Bake for 400 minutes.", "Bake at 400 for 35 minutes."))
+        assertFalse(supported("Heat to 180°F.", "Chauffer à 180°C."))
+        assertFalse(supported("Wait 5 minutes.", "Level 5", "minutes later"))
+        assertTrue(supported("Cook for 5 to 7 minutes.", "Cuire 5 à 7 min."))
+        assertTrue(supported("Bake for 30 minutes.", "Bake for thirty minutes."))
+    }
+
+    @Test
     fun removesAmountsWithUnsupportedUnits() {
         for ((source, quantity, unit) in
             listOf(

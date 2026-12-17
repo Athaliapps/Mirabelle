@@ -37,6 +37,7 @@ final class SpeechDecoder {
             var samples = [Float]()
             var total = 0
             var start = 0.0
+            let window = 30 * sampleRate
             while let buffer = output.copyNextSampleBuffer() {
                 try Task.checkCancellation()
                 if samples.isEmpty { start = buffer.presentationTimeStamp.seconds }
@@ -45,9 +46,10 @@ final class SpeechDecoder {
                 total += floats.count
                 guard total <= VideoLimits.maxSeconds * sampleRate else { throw VideoFailure.tooLong }
                 samples.append(contentsOf: floats)
-                if samples.count >= 30 * sampleRate {
-                    try transcribe(samples, start: start, seconds: seconds, evidence: &evidence)
-                    samples.removeAll(keepingCapacity: true)
+                while samples.count >= window {
+                    try transcribe(Array(samples.prefix(window)), start: start, seconds: seconds, evidence: &evidence)
+                    samples.removeFirst(window)
+                    start += 30
                     progress(min(1, Float(total) / Float(seconds * Double(sampleRate))))
                 }
             }
@@ -78,7 +80,9 @@ final class SpeechDecoder {
                             evidence: inout VideoEvidence) throws {
         try Task.checkCancellation()
         guard samples.contains(where: { abs($0) > 0.001 }) else { return }
-        var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+        var params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH)
+        params.beam_search.beam_size = 3
+        params.no_context = true
         params.language = nil
         params.n_threads = 3
         params.print_progress = false
@@ -95,6 +99,7 @@ final class SpeechDecoder {
         try Task.checkCancellation()
         guard result == 0 else { throw VideoFailure.processing }
         for index in 0..<whisper_full_n_segments(context) {
+            guard whisper_full_get_segment_no_speech_prob(context, index) <= params.no_speech_thold else { continue }
             guard let text = whisper_full_get_segment_text(context, index) else { continue }
             let offset = Int64(max(0, start) * 1000) + whisper_full_get_segment_t0(context, index) * 10
             if offset <= Int64(seconds * 1000) {

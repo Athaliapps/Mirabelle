@@ -7,7 +7,7 @@ internal data class PublicVideoPage(
     val description: String,
     val seconds: Double? = null,
     val movie: String? = null,
-    val captions: String? = null,
+    val captions: List<String> = emptyList(),
 )
 
 private fun JsonObject.obj(name: String) = get(name) as? JsonObject
@@ -129,13 +129,21 @@ internal fun youtubePage(html: String, id: String, language: String): PublicVide
             ?.obj("playerCaptionsTracklistRenderer")
             ?.items("captionTracks")
             .orEmpty()
-    val track =
-        tracks.firstOrNull { it.value("languageCode")?.substringBefore('-') == language }
-            ?: tracks.firstOrNull()
+    val captions =
+        tracks
+            .sortedWith(
+                compareBy<JsonObject> {
+                        it.value("languageCode")?.substringBefore('-') !=
+                            language.substringBefore('-')
+                    }
+                    .thenBy { it.value("kind") == "asr" }
+            )
+            .mapNotNull { it.value("baseUrl") }
+            .distinct()
     return PublicVideoPage(
         details.value("shortDescription").orEmpty(),
         details.value("lengthSeconds")?.toDoubleOrNull(),
-        captions = track?.value("baseUrl"),
+        captions = captions,
     )
 }
 

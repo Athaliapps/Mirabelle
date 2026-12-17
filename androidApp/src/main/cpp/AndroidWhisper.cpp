@@ -56,7 +56,8 @@ struct Listener {
 };
 
 bool transcribe(whisper_context *model, int fd, int samples, Listener &listener) {
-    auto options = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    auto options = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+    options.beam_search.beam_size = 3;
     options.language = "auto";
     options.n_threads = std::clamp(options.n_threads, 1, 4);
     options.print_progress = false;

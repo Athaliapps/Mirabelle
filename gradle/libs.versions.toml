@@ -30,6 +30,7 @@ scrimage = "4.6.11"
 spotless = "8.12.0"
 robolectric = "4.18.1"
 sqlite-jdbc = "3.54.1.0"
+tesseract = "4.9.0"
 version-catalog-update = "1.1.2"
 
 [libraries]
@@ -77,6 +78,7 @@ navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui",
 runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 scrimage-webp = { module = "com.sksamuel.scrimage:scrimage-webp", version.ref = "scrimage" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+tesseract = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract" }
 ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
 
 [plugins]

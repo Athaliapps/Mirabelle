@@ -18,6 +18,19 @@ assert api, 'Development requires an explicit expected endpoint'
 assert info['MirabelleEnvironment'] == environment
 assert info['CFBundleIdentifier'] == f'com.mirabelle.app.ios.{environment}'
 assert info['MirabelleApiOrigin'] == api
+extension = args.bundle / 'PlugIns' / 'Share.appex'
+share = plistlib.loads((extension / 'Info.plist').read_bytes())
+assert share['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.share'
+assert share['MirabelleShareGroup'] == info['MirabelleShareGroup'] == 'group.' + share['CFBundleIdentifier']
+assert share['CFBundleVersion'] == info['CFBundleVersion']
+assert share['CFBundleShortVersionString'] == info['CFBundleShortVersionString']
+assert share['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.share-services'
+rule = share['NSExtension']['NSExtensionAttributes']['NSExtensionActivationRule']
+assert rule['NSExtensionActivationSupportsMovieWithMaxCount'] == 1
+assert rule['NSExtensionActivationSupportsWebURLWithMaxCount'] == 1
+assert rule['NSExtensionActivationSupportsText'] is True
+assert (args.bundle / 'ggml-base-q5_1.bin').stat().st_size > 1_000_000, 'Missing speech model'
+assert not (extension / 'ggml-base-q5_1.bin').exists(), 'Do not duplicate the model in the extension'
 version_file = Path(__file__).resolve().parents[2] / 'gradle.properties'
 release_version = next(line.split('=', 1)[1] for line in version_file.read_text().splitlines() if line.startswith('mirabelle.version='))
 assert info['CFBundleShortVersionString'] == release_version, 'iOS marketing version must match shared release policy'

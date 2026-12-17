@@ -1,111 +1,90 @@
-# Video recipe import (staging candidate)
+# Import a recipe from a video or text
 
-Public YouTube videos/Shorts, TikTok videos and Instagram Reels are accepted. An isolated
-`videoWorker` retrieves media with a pinned yt-dlp release and FFmpeg. OpenAI transcribes the audio
-in its original language and reads at most 12 evenly spaced frames. The server AI provider
-extracts recipe drafts into the requested app language. Nothing is saved without review.
+On iPhone or Android, share a video, a description, or both with Mirabelle. On iPhone, open
+Mirabelle after you share. Open the recipe editor when prompted. You can also select **Choose
+video** in a new recipe. To include a description with a local video, add the text first.
 
-A single result fills the existing recipe editor directly. The user can change every field before
-using the normal Save action. Several results get an inline recipe choice on the same page. Source
-details start closed, and repeated source quotes are shown once. Unknown quantities are marked at
-their fields. They must be corrected or explicitly kept without a fixed quantity before saving.
-Editing the form or leaving it stops local import polling. A late response or error cannot replace
-newer edits. The server can still finish a submitted job; a retry reuses the request where possible.
+You can share a link alone or paste it into the recipe editor. Confirm the import in Mirabelle.
+The app first checks whether the server accepts imports. The phone then opens the public post
+in a new guest session. It does not use a social account or send Mirabelle credentials to the site.
 
-Ingredient quantities and units must occur together in a valid source quote. Equivalent spellings
-are accepted without converting amounts. Unsupported amounts are cleared and shown with a warning.
-The time field accepts cited minutes; an hour or second value is not treated as minutes.
+| Shared link | What the phone can read |
+| --- | --- |
+| Instagram Reel | Public caption and video from the captioned embed, when available |
+| TikTok video or short link | Public description and the download that the post makes available |
+| YouTube video, short link or Short | Public description and accessible timed captions |
 
-Social platforms may block downloads from a data-centre IP. Private, login-only, live and playlist
-content are unsupported. Do not supply personal browser cookies. Pasting recipe text remains the
-fallback. Sampled frames can miss text or actions; quantities must be checked by the user.
+The phone downloads an available Instagram or TikTok video to temporary storage. It combines
+the local transcript and visible text with the description. For YouTube, the app uses published
+text. If the caption file is empty, the app checks the public transcript panel on the matching
+watch page. iOS uses temporary browser storage. Android blocks cookies while it reads that page.
+The app does not download the YouTube video. A link can fail if a site requires sign-in, restricts access,
+changes its page format or provides too little information. In this case, choose a local video
+or paste the recipe text. The device keeps the post link for attribution.
 
-Instagram accepts both `/reel/SHORTCODE/` and `/USERNAME/reel/SHORTCODE/` share links and normalizes
-them to the same canonical URL. Instagram and TikTok descriptions are assessed first with a bounded
-structured AI check. A description containing ingredients and usable preparation instructions goes
-straight to recipe extraction, with no media download, transcription or frame analysis. Partial,
-ingredient-only and promotional captions fall back to video processing. The model may not fill in
-missing preparation steps from cooking knowledge. A description-only draft is identified in review.
+On the web, paste the recipe text and add the optional source link. Normal website imports use
+the website importer.
 
-Metadata retrieval never downloads media just to determine duration. Instagram/TikTok metadata may
-have an unknown duration; any fallback media download is bounded by the existing byte/time limits
-and measured with local FFprobe before transcription/frame analysis. Invalid and over-20-minute
-media still fail. Caption assessment has a 12-second provider deadline, following the metadata
-retrieval's 45-second deadline. Availability is rechecked on each import attempt so temporary
-startup/network failures do not permanently disable the form.
+The phone transcribes speech in 30-second sections and reads text from up to 12 video frames.
+Speech recognition can confuse similar words and numbers. Check names, amounts, temperatures
+and times against the original. A silent action without
+text can be missed. Check the draft, select one recipe if several were found, and correct missing
+amounts or accept them without a fixed quantity. Use **Save** to create the recipe.
 
-## Self-hosted setup
+## Self-hosted installation
 
-1. Configure Mirabelle authentication, its public origin and its normal server AI provider in
-   `.env`. Set `MIRABELLE_AI_API_KEY` and select a model that supports structured recipe extraction.
-2. Set `MIRABELLE_VIDEO_IMPORT_ENABLED=true`. Generate a token with `openssl rand -hex 32` and
-   store it as `MIRABELLE_VIDEO_WORKER_TOKEN`. Set `MIRABELLE_VIDEO_OPENAI_API_KEY` to the
-   OpenAI key for caption assessment, speech and vision. Choose models available to that account.
-3. Start both services from the OSS repository root.
+1. Configure normal Mirabelle authentication and an AI provider that supports structured responses.
+2. Set `MIRABELLE_VIDEO_IMPORT_ENABLED=true` on the server. It defaults to `false`.
+3. Start the regular service with `docker compose up -d --build`. Use matching client and server versions.
 
-```sh
-docker compose --profile video up -d --build
-docker compose --profile video ps
-```
+For an upgrade, let pending jobs finish first. Stop the old video service with the previous Compose
+configuration and remove its dedicated credentials from the environment. Keep the existing database,
+recipe archives and previous release reference for rollback.
 
-The server uses `http://video-worker:8080` on the Compose network. The worker has no published port
-or data volume. The server and worker share only the worker token. To use a separate worker, set
-`MIRABELLE_VIDEO_WORKER_URL` to its private origin, configure the same token on both sides and
-start the server with `docker compose up -d`. Use HTTPS across untrusted networks. Hosted runtimes
-use their configured remote AI gateway. See the [Docker variables](./docker-environment.md#video-recipe-import).
+## Native builds
 
-To disable the local feature, set `MIRABELLE_VIDEO_IMPORT_ENABLED=false`, run
-`docker compose up -d mirabelle`, then run `docker compose --profile video stop video-worker`.
+The mobile builds run [prepare-video-models.sh](../scripts/prepare-video-models.sh) before packaging.
+The script downloads pinned, SHA-256 verified assets into the ignored build directory. It requires
+curl and tar. It can reuse those files for subsequent builds. The multilingual Whisper Base Q5_1
+model adds about 60 MB before packaging. The app runs whisper.cpp locally.
 
-## Worker isolation
+- Android uses the NDK, CMake 4.1.2, MediaCodec, and Tesseract with English and French data.
+- iOS uses CMake, AVFoundation, and Vision. The app and Share extension require matching App Group
+  entitlements and provisioning profiles for their environment.
 
-The worker runs as an unprivileged user. It has no database volume. It passes only a small set
-of environment variables to the downloader, FFmpeg and FFprobe. It excludes credentials.
-The worker checks each input URL. The downloader rejects non-public addresses at each Python
-DNS lookup, including redirects. FFmpeg reads
-local files with network protocols disabled. Media is temporary and deleted after success/failure.
-No provider response, media URL, transcript or key is logged.
+## Data flow
 
-Limits: 20-minute source duration, 100 MB downloaded media, compressed audio below 24 MB, 12 frames,
-100,000 source characters, two concurrent worker jobs, bounded subprocess and OpenAI timeouts.
-Run one worker process and one replica. Each submission and all its polls must reach that process.
-It holds job IDs and results in memory for one hour. A restart or rolling replacement loses these
-records. A poll for a lost job returns `provider_outcome_unknown`. Wait for active imports to finish
-before an upgrade or rollback. A new submission can incur a second provider charge.
+The device checks the 100 MB and 20 minute limits and removes temporary media after processing
+or cancellation. The app sends text, timestamps, optional attribution and duration to Mirabelle.
+Only text evidence is used for AI extraction. The client never sends a video, audio, or frames to
+the server. The server validates quotes and quantities. A successful hosted import uses one
+managed AI action. Failed jobs release the reservation. Job data expires after 24 hours and stays
+out of portable archives.
 
-## API and data lifecycle
+- `GET /api/recipe-video-imports/capabilities` reports `enabled`, `acceptsDeviceEvidence` and the duration limit.
+- `POST /api/recipe-video-imports` accepts JSON with a stable `requestId`, optional `url`, output
+  `language`, and either `pastedText`, `segments`, or both. Each segment has `text`, a `kind`
+  of `speech` or `visual`, and an optional `offsetMs`. Supply `durationSeconds` for video segments.
+  The request permits up to 2,000 segments and 100,000 total text characters. If a client sends only a link to the API, the server returns
+  `source_required` before it reserves an AI action. The mobile app resolves the link before this request.
+- `GET /api/recipe-video-imports/{id}` returns the owner's job. Retry the same submission with
+  the same request ID. Use a new ID when the input changes.
 
-Authenticated runtime endpoints:
-- `GET /api/recipe-video-imports/capabilities`
-- `POST /api/recipe-video-imports`: `{requestId,url,language,pastedText?}` returns 202
-- `GET /api/recipe-video-imports/{id}` polls fetching/transcribing/extracting/ready/failed
+## Release verification
 
-Runtime SQLite stores jobs in `video_import_jobs`. Jobs expire after 24 hours and are excluded
-from portable archives. Saving a reviewed draft creates a normal recipe.
-
-## Verification and release scope
-
-Run the worker tests inside the image with all external network access disabled.
+Use JDK 21, the Android SDK and an installed NDK. Run the iOS checks on a Mac.
+The media check requires ImageMagick, FFmpeg and a running iPhone simulator. Use the
+simulator identifier and the folder that contains the static Whisper libraries from the build.
 
 ```sh
-docker build -t mirabelle-video-worker:test videoWorker
-docker run --rm --network none --entrypoint /opt/video/bin/python mirabelle-video-worker:test -m unittest discover -v
+./gradlew :shared:jvmTest :server:test :composeApp:testAndroidHostTest :androidApp:assembleDebug
+./gradlew :composeApp:wasmJsBrowserDistribution
+iosApp/scripts/test-shares.sh
+iosApp/scripts/test-media.sh "$SIMULATOR_ID" "$WHISPER_LIB_DIR"
+python3 -B -m unittest discover -s scripts/video-import-eval
 ```
 
-The media test generates a short clip, runs FFprobe and FFmpeg, and sends the audio and frames to
-a local test provider. GitLab release pipelines publish the tested Linux/AMD64 worker image in the
-`video-worker` subrepository and record its registry digest in `video-worker-image.txt`.
-
-Worker tests cover URL restrictions, credential isolation, duration bounds, asynchronous replay,
-OpenAI multipart requests and frame-index validation. Server tests cover source errors, owner/job
-isolation, evidence validation, unknown quantities, numeric hallucination filtering and restart
-behaviour. Migration tests preserve users and serialize concurrent startup.
-
-This is an internal staging candidate. Before broad release, evaluate at least 60 annotated cooking
-videos (20 per platform, including English/French, silent and on-screen-only recipes), target 90%
-retrieval and 95% numeric precision, and verify Android/iOS/web review and cancellation journeys.
-A platform appearing in the allowlist is not a guarantee every public video can be downloaded.
-
-References: [yt-dlp](https://github.com/yt-dlp/yt-dlp),
-[OpenAI transcription](https://developers.openai.com/api/docs/guides/speech-to-text),
-[OpenAI vision](https://developers.openai.com/api/docs/guides/images-vision).
+Test sharing with the app closed and open,
+cancellation, unsupported files, expired shares, language selection, manual editing and saving.
+Use the [device evaluation](../scripts/video-import-eval/README.md) before enabling production
+access. Keep the production flag off until the review and measured quality checks pass.

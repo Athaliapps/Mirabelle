@@ -12,10 +12,12 @@ import com.mirabelle.shared.repository.KtorCocktailRepository
 import com.mirabelle.shared.repository.KtorCookingSessionRepository
 import com.mirabelle.shared.repository.KtorDinnerRepository
 import com.mirabelle.shared.repository.KtorDrinkRepository
+import com.mirabelle.shared.repository.KtorPublicVideoRepository
 import com.mirabelle.shared.repository.KtorRecipeRepository
 import com.mirabelle.shared.repository.KtorShoppingRepository
 import com.mirabelle.shared.repository.KtorUserSettingsRepository
 import com.mirabelle.shared.repository.KtorWineRepository
+import com.mirabelle.shared.repository.PublicVideoRepository
 import com.mirabelle.shared.repository.RecipeRepository
 import com.mirabelle.shared.repository.ShoppingRepository
 import com.mirabelle.shared.repository.UserSettingsRepository
@@ -41,6 +43,7 @@ import com.mirabelle.shared.usecase.EnrichRecipeWinePairingNotesUseCase
 import com.mirabelle.shared.usecase.EnrichWineUseCase
 import com.mirabelle.shared.usecase.ExchangeOidcLoginUseCase
 import com.mirabelle.shared.usecase.ExportArchiveUseCase
+import com.mirabelle.shared.usecase.FetchPublicVideoUseCase
 import com.mirabelle.shared.usecase.GetAuthSessionUseCase
 import com.mirabelle.shared.usecase.GetCocktailDetailUseCase
 import com.mirabelle.shared.usecase.GetCocktailsUseCase
@@ -123,6 +126,8 @@ val sharedModule = module {
     factory { ScaleIngredientsUseCase() }
     factory { ParseCookingTimersUseCase() }
     factory { CreateRecipeUseCase(get()) }
+    single<PublicVideoRepository> { KtorPublicVideoRepository() }
+    factory { FetchPublicVideoUseCase(get()) }
     single<com.mirabelle.shared.repository.VideoImportRepository> {
         com.mirabelle.shared.repository.KtorVideoImportRepository(get(), get<ApiBaseUrl>().value)
     }

@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -31,11 +31,7 @@ internal data class StoredVideoImport(
     val request: VideoImportRequestDto,
     val created: Long,
     val job: VideoImportJobDto,
-    val source: VideoSourceDto? = null,
-    val providerJob: String? = null,
-    val submitted: Boolean = false,
     val fingerprint: String = "",
-    val metadataSubmitted: Boolean = false,
     val settlementPending: Boolean = false,
 ) {
     fun visibleJob(): VideoImportJobDto =
@@ -44,7 +40,6 @@ internal data class StoredVideoImport(
 }
 
 class VideoImportService(
-    private val provider: VideoSourceProvider?,
     private val ai: WineAiEnrichmentService,
     private val remote: RemoteAiGatewayClient?,
     private val scope: CoroutineScope,
@@ -83,31 +78,36 @@ class VideoImportService(
     suspend fun capabilities(): VideoImportCapabilitiesDto {
         if (!enabled || ai.readinessCheck().status != "ok")
             return VideoImportCapabilitiesDto(reason = "not_configured")
-        if (remote != null)
-            return json.decodeFromString(
+        if (remote == null)
+            return VideoImportCapabilitiesDto(
+                enabled = true,
+                maxDurationSeconds = maxDurationSeconds,
+                acceptsDeviceEvidence = true,
+            )
+        val status =
+            json.decodeFromString<VideoImportCapabilitiesDto>(
                 remote.videoRequest(VideoGatewayRequestDto("", "capabilities", "status"))
             )
-        return VideoImportCapabilitiesDto(
-            provider != null,
-            if (provider == null) "not_configured" else null,
-            maxDurationSeconds,
-        )
+        return if (status.acceptsDeviceEvidence) status
+        else VideoImportCapabilitiesDto(reason = status.reason ?: "not_configured")
+    }
+
+    private fun fingerprint(request: VideoImportRequestDto): String {
+        val fields = json.encodeToJsonElement(request).jsonObject
+        // Keep the original hash for requests made before device evidence was available.
+        val encoded =
+            if (request.segments.isEmpty() && request.durationSeconds == null)
+                JsonObject(fields - "segments" - "durationSeconds")
+            else fields
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(encoded.toString().toByteArray())
+            .joinToString("") { "%02x".format(it) }
     }
 
     suspend fun create(owner: String, input: VideoImportRequestDto): VideoImportJobDto =
         mutex.withLock {
-            if (!capabilities().enabled) throw VideoImportFailure("not_configured")
-            require(input.requestId.matches(Regex("[A-Za-z0-9_-]{8,80}"))) { "invalid_request_id" }
-            require(input.language.matches(Regex("[a-zA-Z-]{2,16}"))) { "invalid_language" }
-            val url = VideoUrls.normalize(input.url)
-            val request = input.copy(url = url)
-            val fingerprint =
-                java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(json.encodeToString(request).toByteArray())
-                    .joinToString("") { "%02x".format(it) }
-            require(input.pastedText == null || input.pastedText!!.length in 1..100_000) {
-                "source_too_large"
-            }
+            val request = input.validated(maxDurationSeconds)
+            val fingerprint = fingerprint(request)
             cleanup()
             val existing = read(input.requestId)
             if (existing != null) {
@@ -115,6 +115,8 @@ class VideoImportService(
                     throw VideoImportFailure("request_conflict")
                 return@withLock existing.visibleJob()
             }
+            request.requireEvidence()
+            if (!capabilities().enabled) throw VideoImportFailure("not_configured")
             val active = jobs().count { it.job.stage !in terminal }
             if (active >= 2) throw VideoImportFailure("concurrency_limit")
             val now = clock.millis()
@@ -123,7 +125,7 @@ class VideoImportService(
                     owner,
                     request,
                     now,
-                    VideoImportJobDto(input.requestId, "fetching"),
+                    VideoImportJobDto(input.requestId, "queued"),
                     fingerprint = fingerprint,
                 )
             transaction {
@@ -202,108 +204,26 @@ class VideoImportService(
                 withTimeout(remaining) {
                     if (stored.job.stage == "extracting" && remote == null)
                         throw VideoImportFailure("provider_outcome_unknown")
-                    if (stored.source == null) {
-                        if (
-                            stored.request.pastedText == null &&
-                                remote == null &&
-                                stored.metadataSubmitted
+                    val request = stored.request
+                    request.requireEvidence()
+                    if (stored.job.stage != "extracting")
+                        remote?.videoRequest(VideoGatewayRequestDto("", id, "begin"))
+                    val source =
+                        VideoSourceDto(
+                            request.url,
+                            VideoUrls.platform(request.url),
+                            description = request.pastedText.orEmpty(),
+                            durationSeconds = request.durationSeconds,
+                            segments = request.segments,
                         )
-                            throw VideoImportFailure("provider_outcome_unknown")
-                        stored = stored.copy(metadataSubmitted = true)
-                        write(stored)
-                        if (stored.request.pastedText != null)
-                            remote?.videoRequest(
-                                VideoGatewayRequestDto("", id, "begin", stored.request.url)
-                            )
-                        val source =
-                            if (stored.request.pastedText != null)
-                                VideoSourceDto(
-                                    stored.request.url,
-                                    VideoUrls.platform(stored.request.url),
-                                    description = stored.request.pastedText!!,
+                    stored =
+                        stored.copy(
+                            job =
+                                stored.job.copy(
+                                    stage = "extracting",
+                                    source = source.copy(description = "", segments = emptyList()),
                                 )
-                            else providerOrRemoteMetadata(stored.request.url, id)
-                        if (source.description.length + source.title.length > 100_000)
-                            throw VideoImportFailure("source_too_large")
-                        if (
-                            stored.request.pastedText == null &&
-                                (if (source.durationSeconds == null)
-                                    source.platform !in setOf("instagram", "tiktok")
-                                else
-                                    !source.durationSeconds!!.isFinite() ||
-                                        source.durationSeconds!! <= 0)
                         )
-                            throw VideoImportFailure("duration_unavailable")
-                        if ((source.durationSeconds ?: 0.0) > maxDurationSeconds)
-                            throw VideoImportFailure("video_too_long")
-                        stored =
-                            stored.copy(
-                                source = source,
-                                job =
-                                    stored.job.copy(
-                                        stage =
-                                            if (descriptionSufficient(source)) "extracting"
-                                            else "transcribing",
-                                        source =
-                                            source.copy(description = "", segments = emptyList()),
-                                    ),
-                            )
-                        write(stored)
-                    }
-                    if (
-                        stored.job.stage != "extracting" &&
-                            stored.request.pastedText == null &&
-                            !descriptionSufficient(stored.source!!)
-                    ) {
-                        if (stored.submitted && stored.providerJob == null && remote == null)
-                            throw VideoImportFailure("provider_outcome_unknown")
-                        stored = stored.copy(submitted = true)
-                        write(stored)
-                        try {
-                            var transcript =
-                                providerOrRemoteTranscript(
-                                    stored.source!!.url,
-                                    id,
-                                    stored.providerJob,
-                                )
-                            while (transcript.pending) {
-                                stored = stored.copy(providerJob = transcript.jobId)
-                                write(stored)
-                                delay(3000)
-                                transcript =
-                                    providerOrRemoteTranscript(
-                                        stored.source!!.url,
-                                        id,
-                                        stored.providerJob,
-                                    )
-                            }
-                            stored =
-                                stored.copy(
-                                    source =
-                                        stored.source!!.copy(
-                                            segments = transcript.segments,
-                                            language = transcript.language,
-                                        )
-                                )
-                        } catch (e: VideoImportFailure) {
-                            if (
-                                e.code != "transcript_unavailable" ||
-                                    stored.source!!.description.isBlank()
-                            )
-                                throw e
-                        }
-                    }
-                    val source = stored.source!!
-                    if (
-                        source.description.length + source.segments.sumOf { it.text.length } >
-                            100_000
-                    )
-                        throw VideoImportFailure("source_too_large")
-                    if (source.segments.any { (it.offsetMs ?: 0) > maxDurationSeconds * 1000L })
-                        throw VideoImportFailure("video_too_long")
-                    if (source.description.isBlank() && source.segments.all { it.text.isBlank() })
-                        throw VideoImportFailure("insufficient_content")
-                    stored = stored.copy(job = stored.job.copy(stage = "extracting"))
                     write(stored)
                     val result = ai.extractVideoRecipe(source, stored.request.language, id)
                     if (result.recipes.isEmpty()) throw VideoImportFailure("insufficient_content")
@@ -320,19 +240,13 @@ class VideoImportService(
             }
         val finished =
             stored.copy(
-                source = null,
-                request = stored.request.copy(pastedText = null),
+                request = stored.request.copy(pastedText = null, segments = emptyList()),
                 job = finalJob,
                 settlementPending = remote != null,
             )
         write(finished)
         if (finished.settlementPending) settle(finished)
     }
-
-    private fun descriptionSufficient(source: VideoSourceDto): Boolean =
-        source.platform in setOf("instagram", "tiktok") &&
-            source.descriptionRecipeComplete &&
-            source.description.isNotBlank()
 
     private suspend fun settle(stored: StoredVideoImport) {
         val gateway = remote ?: return
@@ -361,24 +275,6 @@ class VideoImportService(
         write(stored.copy(job = settled, settlementPending = false))
         logger.info("event=video_import_settlement id={} stage={}", job.id, settled.stage)
     }
-
-    private suspend fun providerOrRemoteMetadata(url: String, id: String): VideoSourceDto =
-        if (remote != null)
-            json.decodeFromString(
-                remote.videoRequest(VideoGatewayRequestDto("", id, "metadata", url))
-            )
-        else requireNotNull(provider).metadata(url, id)
-
-    private suspend fun providerOrRemoteTranscript(
-        url: String,
-        id: String,
-        job: String?,
-    ): VideoTranscriptResultDto =
-        if (remote != null)
-            json.decodeFromString(
-                remote.videoRequest(VideoGatewayRequestDto("", id, "transcript", url, job))
-            )
-        else requireNotNull(provider).transcript(url, id, job)
 
     companion object {
         private val terminal = setOf("ready", "failed")

@@ -7,6 +7,9 @@ import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.Json
 
 fun Route.videoImportRoutes(service: VideoImportService, auth: AuthService) {
     route("/api/recipe-video-imports") {
@@ -16,15 +19,30 @@ fun Route.videoImportRoutes(service: VideoImportService, auth: AuthService) {
                 auth.authenticate(call)?.subject
                     ?: return@post call.respond(HttpStatusCode.Unauthorized)
             try {
+                if (!call.request.contentType().match(ContentType.Application.Json))
+                    return@post call.respond(
+                        HttpStatusCode.UnsupportedMediaType,
+                        VideoImportErrorDto("invalid_request"),
+                    )
+                val body = call.receiveChannel().readRemaining(1_000_001).readByteArray()
+                if (body.size > 1_000_000) throw VideoImportFailure("source_too_large")
                 call.respond(
                     HttpStatusCode.Accepted,
-                    service.create(owner, call.receive<VideoImportRequestDto>()),
+                    service.create(
+                        owner,
+                        Json.decodeFromString<VideoImportRequestDto>(body.decodeToString()),
+                    ),
                 )
             } catch (e: VideoImportFailure) {
                 call.respond(
                     when (e.code) {
                         "request_conflict" -> HttpStatusCode.Conflict
                         "concurrency_limit" -> HttpStatusCode.TooManyRequests
+                        "source_required",
+                        "source_too_large",
+                        "invalid_segment",
+                        "duration_unavailable",
+                        "video_too_long" -> HttpStatusCode.BadRequest
                         else -> HttpStatusCode.ServiceUnavailable
                     },
                     VideoImportErrorDto(e.code),

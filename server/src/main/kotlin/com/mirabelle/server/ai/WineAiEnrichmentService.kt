@@ -37,6 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -501,10 +502,11 @@ class WineAiEnrichmentService(
                             ),
                             textMessage(
                                 "user",
-                                json.encodeToString(
-                                    com.mirabelle.shared.dto.VideoSourceDto.serializer(),
-                                    source,
-                                ),
+                                buildJsonObject {
+                                        put("description", source.description)
+                                        put("segments", json.encodeToJsonElement(source.segments))
+                                    }
+                                    .toString(),
                             ),
                         ),
                     responseFormat =

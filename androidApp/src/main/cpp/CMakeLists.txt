@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.22)
+project(mirabelle_video LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+add_compile_options(-O2)
+
+set(whisper_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../build/device-video/whisper.cpp")
+add_subdirectory("${whisper_dir}" whisper EXCLUDE_FROM_ALL)
+add_library(mirabelle_video SHARED AndroidWhisper.cpp)
+target_link_libraries(mirabelle_video PRIVATE whisper android log)

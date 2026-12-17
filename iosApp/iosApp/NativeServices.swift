@@ -15,6 +15,7 @@ final class NativeServices: NSObject, IosNativeServices,
     private var authSession: ASWebAuthenticationSession?
     private var imageCompletion: (([KotlinByteArray]?, String?) -> Void)?
     private static let defaultPhotoEdge = 2560
+    private var videoCompletion: ((IosVideo?) -> Void)?
     private var imageSelectionLimit = 1
     private var imageMaxEdge = NativeServices.defaultPhotoEdge
     private var importCompletion: ((String?, KotlinByteArray?, String?) -> Void)?
@@ -46,7 +47,7 @@ final class NativeServices: NSObject, IosNativeServices,
         return controller
     }
     private var canPresent: Bool {
-        imageCompletion == nil && importCompletion == nil && exportCompletion == nil && authSession == nil
+        imageCompletion == nil && videoCompletion == nil && importCompletion == nil && exportCompletion == nil && authSession == nil
     }
 
     func randomToken() -> String {
@@ -119,6 +120,22 @@ final class NativeServices: NSObject, IosNativeServices,
             presenter?.present(picker, animated: true)
         }
     }
+    func beginVideoDownload() -> IosVideoDownload? {
+        try? MovieWriter(inbox: ShareInbox.picker())
+    }
+
+    func pickVideo(completion: @escaping (IosVideo?) -> Void) {
+        guard canPresent, let root = presenter else { completion(NativeVideo(failure: .unavailable)); return }
+        videoCompletion = completion
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .videos
+        configuration.selectionLimit = 1
+        configuration.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        root.present(picker, animated: true)
+    }
+
     private func presentCamera() {
         guard let root = presenter else { finishImage(nil, error: "unavailable"); return }
         let picker = UIImagePickerController()
@@ -128,6 +145,19 @@ final class NativeServices: NSObject, IosNativeServices,
     }
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
+        if let completion = videoCompletion {
+            guard let provider = results.first?.itemProvider else {
+                videoCompletion = nil
+                completion(nil)
+                return
+            }
+            Task { @MainActor in
+                let video = await NativeVideo.pick(from: provider)
+                videoCompletion = nil
+                completion(video)
+            }
+            return
+        }
         guard results.count <= imageSelectionLimit else { finishImages(nil, error: "count"); return }
         guard !results.isEmpty else { finishImages([]); return }
         loadPhotos(results, index: 0, photos: [], totalBytes: 0)

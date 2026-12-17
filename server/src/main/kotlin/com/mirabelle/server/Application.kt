@@ -92,14 +92,8 @@ fun Application.module() {
                 requireNotNull(authService.config.externalJwt),
             )
         }
-    val videoToken =
-        com.mirabelle.server.config.ServerConfig.optional("MIRABELLE_VIDEO_WORKER_TOKEN")
-    val videoUrl = com.mirabelle.server.config.ServerConfig.optional("MIRABELLE_VIDEO_WORKER_URL")
     val videoService =
         com.mirabelle.server.video.VideoImportService(
-            if (videoUrl != null && videoToken != null)
-                com.mirabelle.server.video.WorkerVideoSourceProvider(get(), videoUrl, videoToken)
-            else null,
             wineEnrichmentService,
             videoRemote,
             this,

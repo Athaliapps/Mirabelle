@@ -42,7 +42,7 @@ sealed interface Route : NavKey {
 
     @Serializable data class DinnerCooking(val id: String) : Route
 
-    @Serializable data class RecipeForm(val id: String? = null) : Route
+    @Serializable data class RecipeForm(val id: String? = null, val shareId: String? = null) : Route
 
     @Serializable data class WineForm(val id: String? = null) : Route
 

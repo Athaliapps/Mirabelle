@@ -37,6 +37,21 @@ if (hasAnyReleaseSigning && !hasCompleteReleaseSigning) {
     )
 }
 
+val videoModels = rootProject.layout.buildDirectory.dir("device-video")
+val prepareVideoModels =
+    tasks.register<Exec>("prepareVideoModels") {
+        val script = rootProject.file("scripts/prepare-video-models.sh")
+        inputs.file(script)
+        commandLine("sh", script, "android")
+    }
+val videoAssets = layout.buildDirectory.dir("generated/video-assets")
+val copyVideoAssets =
+    tasks.register<Sync>("copyVideoAssets") {
+        dependsOn(prepareVideoModels)
+        from(videoModels) { include("ggml-base-q5_1.bin", "eng.traineddata", "fra.traineddata") }
+        into(videoAssets)
+    }
+
 android {
     namespace = "com.mirabelle.app"
     compileSdk {
@@ -46,7 +61,17 @@ android {
             }
     }
 
+    providers.gradleProperty("mirabelle.android.ndkVersion").orNull?.let { ndkVersion = it }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
+    }
+    sourceSets.getByName("main").assets.directories += videoAssets.get().asFile.path
+    androidResources { noCompress += "bin" }
     defaultConfig {
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
         applicationId = "com.mirabelle.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
@@ -132,6 +157,12 @@ android {
     }
 }
 
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("generateJsonModel"))
+        dependsOn(prepareVideoModels)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(copyVideoAssets)
+}
+
 // Disable unsafe release variants without preventing development/debug configuration.
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { variant ->
@@ -168,6 +199,15 @@ tasks
         val apkFile = debugApk
         doLast {
             ZipFile(apkFile.get().asFile).use { apk ->
+                listOf("ggml-base-q5_1.bin", "eng.traineddata", "fra.traineddata").forEach { model
+                    ->
+                    check(apk.getEntry("assets/$model") != null) { "Android APK is missing $model" }
+                }
+                check(
+                    apk.entries().asSequence().any { it.name.endsWith("/libmirabelle_video.so") }
+                ) {
+                    "Android APK is missing the local transcription library"
+                }
                 check(
                     apk.getEntry(
                         "assets/composeResources/mirabelle.composeapp.generated.resources/values/strings.commonMain.cvr"

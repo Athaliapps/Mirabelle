@@ -58,21 +58,15 @@ interface VideoImportRepository {
     companion object {
         fun isVideoUrl(raw: String): Boolean =
             runCatching {
-                    Url(raw.trim()).host.lowercase() in
-                        setOf(
-                            "youtube.com",
-                            "www.youtube.com",
-                            "m.youtube.com",
-                            "youtu.be",
-                            "tiktok.com",
-                            "www.tiktok.com",
-                            "m.tiktok.com",
-                            "vm.tiktok.com",
-                            "vt.tiktok.com",
-                            "instagram.com",
-                            "www.instagram.com",
-                        )
+                    val host = Url(raw.trim()).host.lowercase()
+                    VideoSite.entries.any { host in it.pageHosts }
                 }
                 .getOrDefault(false)
+
+        fun hasRecipeText(text: String): Boolean {
+            val words = text.replace(Regex("""(?:https?://|[#@])\S+"""), "").trim()
+            return words.count { it.isLetter() } >= 12 &&
+                (words.any { it.isDigit() } || words.length >= 100)
+        }
     }
 }

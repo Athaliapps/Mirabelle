@@ -66,3 +66,18 @@ Compose app image assets:
 
 If any bundled asset is replaced with externally sourced artwork in the future,
 update this notice with the exact source and license before release.
+
+## On-device video import
+
+Both mobile builds include [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.6)
+and the [multilingual Whisper Base Q5_1 model](https://huggingface.co/ggerganov/whisper.cpp).
+The source archive contains the license for whisper.cpp and ggml. The
+[Whisper model](https://github.com/openai/whisper/blob/main/LICENSE) uses the MIT License.
+
+Android also uses [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android)
+and the [English and French language data](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0).
+These components use the Apache License 2.0.
+
+The [license files](composeApp/src/commonMain/composeResources/files/licenses/) ship with the app.
+The [asset preparation script](scripts/prepare-video-models.sh) records the source URLs
+and checksums for the native source archive and model files.

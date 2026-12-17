@@ -126,10 +126,11 @@ debugging.
 
 ### Video recipe imports
 
-Use the optional `video` Compose profile to import a recipe draft from a public video. The worker
-downloads the video, reads frames and transcribes speech. The server extracts the recipe for review.
-The default Compose installation starts only Mirabelle. See the
-[video import setup and offline tests](./docs/video-recipe-import.md).
+Enable `MIRABELLE_VIDEO_IMPORT_ENABLED=true` with the normal server AI provider. The mobile app
+can import a public Instagram, TikTok or YouTube link when the source provides enough information.
+It reads speech and text from available Instagram and TikTok videos on the device. It uses
+descriptions and available captions for YouTube. The web app accepts pasted recipe text. See
+[video import and native build requirements](./docs/video-recipe-import.md).
 
 ## Release Packaging
 

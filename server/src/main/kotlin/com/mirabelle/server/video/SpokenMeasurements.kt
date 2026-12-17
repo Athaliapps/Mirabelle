@@ -80,11 +80,7 @@ private val fractionUnit =
 private val mixedFraction =
     Regex("""\b(\d+|une?)[\h-]+(?:and|et)[\h-]+(?=[¼½¾]|\d+[/⁄]\d+)""", RegexOption.IGNORE_CASE)
 
-internal fun spokenMeasurements(
-    text: String,
-    knownUnitPattern: Regex,
-    convertArticles: Boolean = true,
-): String {
+internal fun spokenMeasurements(text: String, knownUnitPattern: Regex): String {
     val fractions = threeQuarters.replace(quarter.replace(half.replace(text, "½"), "¼"), "¾")
     val line = fractionUnit.replace(fractions, "$1 ")
     val amounts =
@@ -102,7 +98,6 @@ internal fun spokenMeasurements(
             val whole = m.groupValues[1]
             if (whole.first().isDigit()) "$whole " else "1 "
         }
-    if (!convertArticles) return mixed
     return article.replace(mixed) { m ->
         if (isMeasure(following(mixed, m), knownUnitPattern)) "1 " else m.value
     }

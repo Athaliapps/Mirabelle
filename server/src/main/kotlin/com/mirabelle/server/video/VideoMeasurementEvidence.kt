@@ -185,9 +185,12 @@ internal object VideoMeasurementEvidence {
             ?: measurementUnits.firstOrNull { it.containsMatchIn(after) }
     }
 
+    private val pieceAction =
+        Regex("""\b(cut|tear|break|slice)\s+a\s+piece\s+of\b""", RegexOption.IGNORE_CASE)
+
     fun supportsStep(step: String, quotes: List<String>): Boolean {
         if (quotes.isEmpty()) return false
-        val line = spokenMeasurements(step, knownUnitPattern, convertArticles = false)
+        val line = spokenNumbers(pieceAction.replace(step, "$1 piece of"))
         val facts =
             quotes.flatMap { raw ->
                 val citation = spokenNumbers(raw)

@@ -6,6 +6,21 @@ import kotlin.test.*
 class VideoMeasurementValidationTest {
     @Test
     fun keepsSpokenSizeQualifiersAndOrdinaryArticles() {
+        assertFalse(
+            VideoMeasurementEvidence.supportsStep("Add a cup of sugar.", listOf("Add sugar."))
+        )
+        assertFalse(
+            VideoMeasurementEvidence.supportsStep(
+                "Add a teaspoon of salt.",
+                listOf("Add a tablespoon of salt."),
+            )
+        )
+        assertTrue(
+            VideoMeasurementEvidence.supportsStep(
+                "Add a cup of sugar.",
+                listOf("Add 1 cup of sugar."),
+            )
+        )
         assertTrue(VideoMeasurementEvidence.recognizedUnit("whole"))
         assertTrue(VideoMeasurementEvidence.recognizedUnit("medium (200g)"))
         assertFalse(VideoMeasurementEvidence.recognizedUnit("hat"))

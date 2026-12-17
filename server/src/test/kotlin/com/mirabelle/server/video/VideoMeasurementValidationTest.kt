@@ -5,6 +5,25 @@ import kotlin.test.*
 
 class VideoMeasurementValidationTest {
     @Test
+    fun keepsSpokenSizeQualifiersAndOrdinaryArticles() {
+        assertTrue(VideoMeasurementEvidence.recognizedUnit("whole"))
+        assertTrue(VideoMeasurementEvidence.recognizedUnit("medium (200g)"))
+        assertFalse(VideoMeasurementEvidence.recognizedUnit("hat"))
+        assertTrue(
+            VideoMeasurementEvidence.supportsStep(
+                "Cut a piece of pastry.",
+                listOf("Coupez la pâte."),
+            )
+        )
+        assertFalse(
+            VideoMeasurementEvidence.supportsStep(
+                "Use 2 pieces of pastry.",
+                listOf("Coupez la pâte."),
+            )
+        )
+    }
+
+    @Test
     fun recognizesAnEquivalentMeasureInParentheses() {
         val quote = "1 cuillère à café de levure chimique (5 g)"
         assertEquals(quote, VideoMeasurementEvidence.equivalentMeasure(listOf(quote)))

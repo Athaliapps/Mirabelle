@@ -187,7 +187,7 @@ internal object VideoMeasurementEvidence {
 
     fun supportsStep(step: String, quotes: List<String>): Boolean {
         if (quotes.isEmpty()) return false
-        val line = spokenNumbers(step)
+        val line = spokenMeasurements(step, knownUnitPattern, convertArticles = false)
         val facts =
             quotes.flatMap { raw ->
                 val citation = spokenNumbers(raw)
@@ -244,8 +244,17 @@ internal object VideoMeasurementEvidence {
         }
     }
 
+    private val sizeQualifier =
+        Regex(
+            """(?:whole|small|medium|large)(?:\s*\(\d+(?:[.,]\d+)?\s*(?:g|oz)\))?""",
+            RegexOption.IGNORE_CASE,
+        )
+
     fun recognizedUnit(unit: String) =
-        unit.isBlank() || unitPatterns.containsKey(unitKey(unit)) || packageUnit.matches(unit)
+        unit.isBlank() ||
+            unitPatterns.containsKey(unitKey(unit)) ||
+            packageUnit.matches(unit) ||
+            sizeQualifier.matches(unit)
 
     fun supportsQuantity(value: Double, unit: String, quotes: List<String>, name: String): Boolean {
         if (unit.isBlank() && value in numbers(name)) return false

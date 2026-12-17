@@ -5,6 +5,164 @@ import kotlin.test.*
 
 class VideoMeasurementValidationTest {
     @Test
+    fun aShortQuoteCannotTurnAnUnclearSpokenOvenSettingIntoMinutes() {
+        val passage = VideoMeasurementEvidence.Passage("Bake it 430 minutes.", 0, true)
+        assertTrue(passage.containsQuote("430 minutes"))
+        assertFalse(passage.containsQuote("430 minutes", measurement = true))
+        assertEquals(
+            0.75,
+            validateIngredient("3/4 of a cup of cream", 0.75, "cup", name = "cream")
+                .ingredients
+                .single()
+                .qty,
+        )
+        assertNull(
+            validateIngredient("3/4 of a cup of cream", 1.0, "cup", name = "cream")
+                .ingredients
+                .single()
+                .qty
+        )
+    }
+
+    @Test
+    fun keepsOneIngredientForEquivalentMeasuresAndRemapsCitations() {
+        val line = "5 tbsp / 75g unsalted butter"
+        val ingredients =
+            listOf(
+                VideoIngredientDto("Butter", 5.0, "tbsp"),
+                VideoIngredientDto("Butter", 75.0, "g"),
+                VideoIngredientDto("Rice", 2.0, "cups"),
+            )
+        val evidence =
+            listOf(line, line, "2 cups rice").mapIndexed { i, text ->
+                VideoEvidenceDto("ingredients.$i", text)
+            }
+        val draft = VideoRecipeDraftDto("Rice", ingredients = ingredients, evidence = evidence)
+        val source = VideoSourceDto("", "device", description = "$line\n2 cups rice")
+        val result =
+            VideoRecipeExtraction.validate(VideoExtractionDto(listOf(draft)), source)
+                .recipes
+                .single()
+        assertEquals(listOf(ingredients.first(), ingredients.last()), result.ingredients)
+        assertEquals("2 cups rice", result.evidence.single { it.field == "ingredients.1" }.quote)
+    }
+
+    @Test
+    fun preservesSharedMeasuresWithExplicitScope() {
+        assertEquals(
+            30.0,
+            validateIngredient(
+                    "30 grammes de sucre, alors soit du sucre roux",
+                    30.0,
+                    "g",
+                    name = "sugar",
+                )
+                .ingredients
+                .single()
+                .qty,
+        )
+        val quote = "1/4 cup each mayo and yogurt"
+        assertEquals(
+            0.25,
+            validateIngredient(quote, 0.25, "cup", name = "yogurt").ingredients.single().qty,
+        )
+        assertEquals(
+            0.5,
+            validateIngredient("1/2 of a red onion", 0.5, "", name = "onion")
+                .ingredients
+                .single()
+                .qty,
+        )
+        assertEquals(
+            1.5,
+            validateIngredient("one and a half cups flour", 1.5, "cups").ingredients.single().qty,
+        )
+        assertNull(
+            validateIngredient("one and a half cups flour", 0.5, "cups").ingredients.single().qty
+        )
+        assertNull(
+            validateIngredient("a quarter of a cup flour", 1.0, "cup").ingredients.single().qty
+        )
+    }
+
+    @Test
+    fun keepsTheIngredientWithoutTakingANearbyAmount() {
+        for (text in listOf("200 g sugar, flour", "200 g sugar and flour", "200 g sugar\nflour")) {
+            assertNull(validateIngredient(text, 200.0, "g").ingredients.single().qty, text)
+        }
+        assertEquals(
+            200.0,
+            validateIngredient("200 g flour, sugar", 200.0, "g").ingredients.single().qty,
+        )
+        assertEquals(1.5, validateIngredient("1,5 g de farine", 1.5, "g").ingredients.single().qty)
+    }
+
+    @Test
+    fun rejectsACroppedRangeEvenIfTheModelLeavesTheQuantityBlank() {
+        for (range in listOf("2–3", "2 to 3", "2 à 3")) {
+            for (qty in listOf(3.0, null)) {
+                val value =
+                    validateIngredient("$range eggs", qty, "", "3 eggs", "3 eggs", name = "eggs")
+                assertNull(value.ingredients.single().qty)
+            }
+        }
+        assertEquals(
+            3.0,
+            validateIngredient("3 eggs", null, "", name = "eggs").ingredients.single().qty,
+        )
+    }
+
+    @Test
+    fun rejectsAMissingUnitOrANumberFromTheProductName() {
+        val meat =
+            validateIngredient("350 d'escalope de poulet", 350.0, "", name = "chicken breast")
+        val blend = validateIngredient("mélange de 5 baie", 5.0, "", name = "five-berry mixture")
+        assertNull(meat.ingredients.single().qty)
+        assertNull(blend.ingredients.single().qty)
+        assertEquals(
+            0.5,
+            validateIngredient("1 demi càc de cumin", 0.5, "tsp", name = "cumin")
+                .ingredients
+                .single()
+                .qty,
+        )
+    }
+
+    @Test
+    fun checksSpokenUnitsAndCookingDurations() {
+        val speech = "Add 10 centillites de crème. Bake it 430 minutes."
+        val result =
+            VideoRecipeExtraction.validate(
+                VideoExtractionDto(
+                    listOf(
+                        VideoRecipeDraftDto(
+                            "Cake",
+                            ingredients = listOf(VideoIngredientDto("cream", 10.0, "centillites")),
+                            steps = listOf("Bake for 430 minutes.", "Bake."),
+                            evidence =
+                                listOf(
+                                    VideoEvidenceDto("ingredients.0", "10 centillites de crème", 0),
+                                    VideoEvidenceDto("steps.0", "Bake it 430 minutes.", 0),
+                                    VideoEvidenceDto("steps.1", "Bake it 430 minutes.", 0),
+                                ),
+                        )
+                    )
+                ),
+                VideoSourceDto(
+                    "",
+                    "device",
+                    segments = listOf(VideoTranscriptSegmentDto(speech, 0)),
+                ),
+            )
+        val recipe = result.recipes.single()
+        assertNull(recipe.ingredients.single().qty)
+        assertEquals(listOf("Bake."), recipe.steps)
+        assertFalse(VideoMeasurementEvidence.supportsStep("Heat to 180F.", listOf("Bake at 180C.")))
+        assertTrue(VideoMeasurementEvidence.supportsStep("Heat to 180°F.", listOf("Bake at 180F.")))
+        assertNull(validateTime("Cuisson 35min à 180", 35).time)
+    }
+
+    @Test
     fun usesTheCompleteIngredientCitationOnce() {
         val quote = "half a cup of flour"
         val recipe = validateIngredient(quote, 0.5, "cup", quantityQuote = "")
@@ -185,13 +343,14 @@ class VideoMeasurementValidationTest {
         unit: String,
         quantityQuote: String = description,
         ingredientQuote: String = description,
+        name: String = "flour",
     ): VideoRecipeDraftDto =
         VideoRecipeExtraction.validate(
                 VideoExtractionDto(
                     listOf(
                         VideoRecipeDraftDto(
                             "Bread",
-                            ingredients = listOf(VideoIngredientDto("flour", quantity, unit)),
+                            ingredients = listOf(VideoIngredientDto(name, quantity, unit)),
                             evidence =
                                 listOf(
                                     VideoEvidenceDto("ingredients.0", ingredientQuote),

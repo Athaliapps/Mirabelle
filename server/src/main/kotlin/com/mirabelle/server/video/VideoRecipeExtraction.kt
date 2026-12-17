@@ -14,6 +14,9 @@ object VideoRecipeExtraction {
         in ingredients.0, ingredients.1 etc. Include all explicit amounts, even those written as words
         or fractions. Use decimal qty and an empty unit for counts, e.g. two eggs means qty 2.
         Never assign an isolated number to a food, guess a missing unit or pick one end of a range.
+        A number in a product name does not specify how much to use. Leave qty null if a unit is
+        missing after an amount of meat or liquid. Use one ingredient entry for equivalent measures.
+        Keep the cooking action when a time or temperature is unclear. Never guess a misheard unit.
         Cite every step in steps.0, steps.1 etc. Cite servings and total time separately as servings
         and time. Only give total time if explicitly stated in minutes. Preserve temperature scales.
         Never treat a heat setting as a duration. Omit uncertain numbers from step text too.
@@ -57,7 +60,9 @@ object VideoRecipeExtraction {
         require(result.recipes.size <= 10 && result.warnings.size <= 30) { "invalid_extraction" }
         val passages =
             listOf(VideoMeasurementEvidence.Passage(source.description)) +
-                source.segments.map { VideoMeasurementEvidence.Passage(it.text, it.offsetMs) }
+                source.segments.map {
+                    VideoMeasurementEvidence.Passage(it.text, it.offsetMs, it.kind == "speech")
+                }
         val recipes =
             result.recipes
                 .map { recipe ->
@@ -83,6 +88,17 @@ object VideoRecipeExtraction {
                         evidence.filter { it.field == field }.joinToString(" ") { it.quote }
                     fun quotes(vararg fields: String) =
                         evidence.filter { it.field in fields }.map { it.quote }
+                    fun measurements(vararg fields: String, allowSpeech: Boolean = true) =
+                        evidence
+                            .filter { e ->
+                                e.field in fields &&
+                                    passages.any { p ->
+                                        (e.offsetMs == null || e.offsetMs == p.offsetMs) &&
+                                            (!p.speech || allowSpeech) &&
+                                            p.containsQuote(e.quote, measurement = true)
+                                    }
+                            }
+                            .map { it.quote }
                     fun numeric(field: String, value: Double?): Double? =
                         value?.takeIf {
                             it.isFinite() &&
@@ -94,13 +110,14 @@ object VideoRecipeExtraction {
                     val warnings = recipe.warnings.toMutableList()
                     val time =
                         numeric("time", recipe.time?.toDouble())?.toInt()?.takeIf {
-                            VideoMeasurementEvidence.supportsMinutes(it, quotes("time"))
+                            VideoMeasurementEvidence.supportsMinutes(it, measurements("time"))
                         }
                     val servings = numeric("servings", recipe.servings?.toDouble())?.toInt()
                     if (time == null) warnings += "missing_time"
                     if (servings == null) warnings += "missing_servings"
                     val fieldNames = mutableMapOf("time" to "time", "servings" to "servings")
                     var ingredientCount = 0
+                    val alternatives = mutableSetOf<Pair<String, String>>()
                     var stepCount = 0
                     val ingredients =
                         recipe.ingredients.mapIndexedNotNull { index, ingredient ->
@@ -110,14 +127,24 @@ object VideoRecipeExtraction {
                                 "invalid_extraction"
                             }
                             val field = "ingredients.$index"
-                            val citations =
-                                quotes(field, "$field.name", "$field.qty").filter {
-                                    VideoMeasurementEvidence.hasIngredient(it, ingredient.unit)
-                                }
-                            if (citations.isEmpty()) {
+                            val fields = arrayOf(field, "$field.name", "$field.qty")
+                            fun hasFood(text: String) =
+                                VideoMeasurementEvidence.hasIngredient(text, ingredient.unit)
+                            if (quotes(*fields).none(::hasFood)) {
                                 warnings += "unsupported_ingredient_removed"
                                 null
                             } else {
+                                val citations =
+                                    measurements(
+                                            *fields,
+                                            allowSpeech =
+                                                VideoMeasurementEvidence.recognizedUnit(
+                                                    ingredient.unit
+                                                ),
+                                        )
+                                        .filter(::hasFood)
+                                val alternative =
+                                    VideoMeasurementEvidence.equivalentMeasure(citations)
                                 val explicit =
                                     if (
                                         ingredient.qty == null &&
@@ -140,7 +167,18 @@ object VideoRecipeExtraction {
                                             qty,
                                             unit,
                                             citations,
+                                            ingredient.name,
                                         )
+                                if (
+                                    supported &&
+                                        alternative != null &&
+                                        !alternatives.add(
+                                            ingredient.name.lowercase() to alternative
+                                        )
+                                ) {
+                                    warnings += "duplicate_measurement_removed: " + ingredient.name
+                                    return@mapIndexedNotNull null
+                                }
                                 if (!supported) {
                                     warnings += "missing_quantity: ${ingredient.name}"
                                     if (ingredient.qty != null || ingredient.unit.isNotBlank()) {
@@ -162,7 +200,11 @@ object VideoRecipeExtraction {
                         recipe.steps.mapIndexedNotNull { index, step ->
                             require(step.length in 1..8000) { "invalid_extraction" }
                             if (
-                                !VideoMeasurementEvidence.supportsStep(step, quotes("steps.$index"))
+                                !VideoMeasurementEvidence.supportsStep(
+                                    step,
+                                    if (numbers(step).isEmpty()) quotes("steps.$index")
+                                    else measurements("steps.$index"),
+                                )
                             ) {
                                 warnings += "unsupported_step_removed"
                                 null

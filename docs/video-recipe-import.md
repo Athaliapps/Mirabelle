@@ -16,14 +16,18 @@ in a new guest session. It does not use a social account or send Mirabelle crede
 
 The phone downloads an available Instagram or TikTok video to temporary storage. It combines
 the local transcript and visible text with the description. For YouTube, the app uses published
-text. It does not download the video. A link can fail if a site requires sign-in, restricts access,
+text. If the caption file is empty, the app checks the public transcript panel on the matching
+watch page. iOS uses temporary browser storage. Android blocks cookies while it reads that page.
+The app does not download the YouTube video. A link can fail if a site requires sign-in, restricts access,
 changes its page format or provides too little information. In this case, choose a local video
 or paste the recipe text. The device keeps the post link for attribution.
 
 On the web, paste the recipe text and add the optional source link. Normal website imports use
 the website importer.
 
-The phone transcribes speech and reads text from up to 12 video frames. A silent action without
+The phone transcribes speech in 30-second sections and reads text from up to 12 video frames.
+Speech recognition can confuse similar words and numbers. Check names, amounts, temperatures
+and times against the original. A silent action without
 text can be missed. Check the draft, select one recipe if several were found, and correct missing
 amounts or accept them without a fixed quantity. Use **Save** to create the recipe.
 

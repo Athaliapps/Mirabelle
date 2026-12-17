@@ -12,7 +12,11 @@ internal object VideoMeasurementEvidence {
             """(?:\d+[\p{Zs}\t]+)?\d+[/⁄]\d+|(?:\d+[\p{Zs}\t]*)?[$vulgarFractions]|\d*[.,]\d+|\d+"""
         )
 
-    class Passage(private val text: String, val offsetMs: Long? = null) {
+    class Passage(
+        private val text: String,
+        val offsetMs: Long? = null,
+        val speech: Boolean = false,
+    ) {
         private val numericInterior =
             BitSet(text.length).apply {
                 for (match in numberPattern.findAll(text)) set(
@@ -21,13 +25,40 @@ internal object VideoMeasurementEvidence {
                 )
             }
 
-        fun containsQuote(quote: String): Boolean {
+        fun containsQuote(quote: String, measurement: Boolean = false): Boolean {
             var start = text.indexOf(quote)
             while (start >= 0) {
-                if (isBoundary(start) && isBoundary(start + quote.length)) return true
+                if (
+                    isBoundary(start) &&
+                        isBoundary(start + quote.length) &&
+                        (!measurement || !croppedMeasure(start, quote))
+                )
+                    return true
                 start = text.indexOf(quote, start + 1)
             }
             return false
+        }
+
+        private fun croppedMeasure(start: Int, quote: String): Boolean {
+            val prefix = text.substring(maxOf(start - 64, 0), start)
+            if (
+                speech &&
+                    fusedOvenTime.containsMatchIn(
+                        prefix.takeLastWhile { it !in ".!?\n" } + quote
+                    ) &&
+                    minutesInHundreds.containsMatchIn(quote)
+            )
+                return true
+            val end = start + quote.length
+            val suffix = text.substring(end, minOf(text.length, end + 64))
+            val value = spokenNumbers(quote.trim())
+            if (
+                numberPattern.matchAt(value, 0) != null &&
+                    rangeStart.containsMatchIn(spokenNumbers(prefix))
+            )
+                return true
+            return value.lastOrNull()?.isDigit() == true &&
+                rangeEnd.containsMatchIn(normalize(spokenNumbers(suffix)))
         }
 
         private fun isBoundary(index: Int): Boolean =
@@ -79,6 +110,13 @@ internal object VideoMeasurementEvidence {
             listOf("pot", "pots", "jar", "jars"),
             listOf("glass", "glasses", "verre", "verres"),
             listOf("sprig", "sprigs", "brin", "brins"),
+            listOf("piece", "pieces", "pièce", "pièces"),
+            listOf("can", "cans", "boîte", "boîtes"),
+            listOf("bunch", "bunches", "bouquet", "bouquets"),
+            listOf("bag", "bags"),
+            listOf("stick", "sticks"),
+            listOf("block", "blocks"),
+            listOf("slice", "slices", "tranche", "tranches"),
             listOf("pt", "pint", "pints"),
             listOf("qt", "quart", "quarts"),
             listOf("gal", "gallon", "gallons"),
@@ -93,80 +131,9 @@ internal object VideoMeasurementEvidence {
     private val knownUnitPattern = unitPattern(unitGroups.flatten())
     private val countNounPattern = Regex("^\\s*\\p{L}")
     private val minutesPattern = unitPattern(listOf("min", "mins", "minute", "minutes"))
-    private val words =
-        mapOf(
-            "one" to "1",
-            "two" to "2",
-            "three" to "3",
-            "four" to "4",
-            "five" to "5",
-            "six" to "6",
-            "seven" to "7",
-            "eight" to "8",
-            "nine" to "9",
-            "ten" to "10",
-            "eleven" to "11",
-            "twelve" to "12",
-            "deux" to "2",
-            "trois" to "3",
-            "quatre" to "4",
-            "cinq" to "5",
-            "sept" to "7",
-            "huit" to "8",
-            "neuf" to "9",
-            "dix" to "10",
-            "onze" to "11",
-            "douze" to "12",
-            "half" to "½",
-            "demi" to "½",
-            "demie" to "½",
-            "quarter" to "¼",
-            "fifteen" to "15",
-            "twenty" to "20",
-            "thirty" to "30",
-            "forty" to "40",
-            "fifty" to "50",
-            "quinze" to "15",
-            "vingt" to "20",
-            "trente" to "30",
-            "quarante" to "40",
-            "cinquante" to "50",
-        )
-    private val wordPattern =
-        Regex(
-            """\b(?:${words.keys.joinToString("|")})(?![- ](?:hundred|thousand|cent|mille))\b""",
-            RegexOption.IGNORE_CASE,
-        )
-    private val article = Regex("""\b(?:a|an|un|une)\s+""", RegexOption.IGNORE_CASE)
-    private val halfArticle =
-        Regex("""\b(?:half\s+a|(?:one|a)\s+half|un[e]?[- ]demi[e]?)\s+""", RegexOption.IGNORE_CASE)
-    private val quarterArticle =
-        Regex("""\b(?:(?:one|a)\s+quarter|un\s+quart)\s+""", RegexOption.IGNORE_CASE)
-    private val countFoods =
-        Regex(
-            """^(?:(?:large|small|medium|whole|fresh|gros|petits?|grosses?)\s+)?(?:eggs?|(?:œ|oe)ufs?|apples?|pommes?|onions?|oignons?|lemons?|citrons?|carrots?|carottes?|tomato(?:es)?|tomates?|bananas?|bananes?|potatoes|figs?|figues?|shallots?|échalotes?)\b""",
-            RegexOption.IGNORE_CASE,
-        )
     private val filler = Regex("""^(?:of |de |d['’])""", RegexOption.IGNORE_CASE)
 
-    private fun spokenNumbers(text: String): String {
-        val fractions = quarterArticle.replace(halfArticle.replace(text, "½ "), "¼ ")
-        val measures =
-            article.replace(fractions) { m ->
-                val next =
-                    fractions.substring(
-                        m.range.last + 1,
-                        minOf(fractions.length, m.range.last + 49),
-                    )
-                if (
-                    knownUnitPattern.containsMatchIn(normalize(next)) ||
-                        countFoods.containsMatchIn(next)
-                )
-                    "1 "
-                else m.value
-            }
-        return wordPattern.replace(measures) { words.getValue(it.value.lowercase()) }
-    }
+    private fun spokenNumbers(text: String) = spokenMeasurements(text, knownUnitPattern)
 
     fun hasIngredient(quote: String, unit: String): Boolean {
         val words = numberPattern.replace(spokenNumbers(quote), " ").trim()
@@ -193,15 +160,24 @@ internal object VideoMeasurementEvidence {
             minutesPattern,
             unitPattern(listOf("s", "sec", "secs", "second", "seconds", "seconde", "secondes")),
             unitPattern(listOf("h", "hr", "hrs", "hour", "hours", "heure", "heures")),
-            Regex("""^\s*(?:°|degrees?|degres?)\s*(?:c|celsius)\b"""),
-            Regex("""^\s*(?:°|degrees?|degres?)\s*(?:f|fahrenheit)\b"""),
+            Regex("""^\s*(?:°|degrees?|degres?)?\s*(?:c|celsius)\b"""),
+            Regex("""^\s*(?:°|degrees?|degres?)?\s*(?:f|fahrenheit)\b"""),
             Regex("""^\s*(?:°|degrees?\b|degres?\b)"""),
         )
     private val rangeEnd = Regex("""^\s*(?:[-–—]|to|a)\s*\d+(?:[.,]\d+)?""")
-    private val rangeStart = Regex("""\d\s*(?:[-–—]|to|à|or|ou)\s*$""", RegexOption.IGNORE_CASE)
+    private val rangeStart =
+        Regex("""\d\s*(?:[-–—]|to|à|or|ou|and|et)\s*$""", RegexOption.IGNORE_CASE)
     private val ambiguousCount =
-        Regex("""^\s*(?:or|to|ou|a|and|et|hundred|cent|thousand|mille)\b""")
+        Regex("""^\s*(?:(?:or|to|ou|a|and|et|de|du|des|of|hundred|cent|thousand|mille)\b|d['’])""")
     private val measurementUnits = unitPatterns.values.distinct()
+    // Speech can join an oven setting and a duration into one number.
+    private val fusedOvenTime =
+        Regex(
+            """\b(?:bake|roast|enfourne\w*|cuire)\b.{0,32}\b(?:1[3-9]|[2-9]\d)\d\s*min(?:utes?|s)?\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    private val minutesInHundreds = Regex("""\b\d{3}\s*min""", RegexOption.IGNORE_CASE)
 
     private fun stepUnit(suffix: String): Regex? {
         val after = rangeEnd.replaceFirst(normalize(suffix), "")
@@ -229,21 +205,74 @@ internal object VideoMeasurementEvidence {
     fun numbers(text: String): List<Double> =
         numberPattern.findAll(spokenNumbers(text)).mapNotNull { number(it.value) }.toList()
 
-    fun supportsQuantity(value: Double, unit: String, quotes: List<String>): Boolean {
+    private val ingredientSeparator =
+        Regex("""(?:[;\n•]|,(?!\d)|\s+(?:and|et)\s+)""", RegexOption.IGNORE_CASE)
+    private val foodWord = Regex("""\p{L}{3,}""")
+    private val sharedMeasure = Regex("""\b(?:each|chacun|chacune)\b""", RegexOption.IGNORE_CASE)
+    private val combination = Regex("""\b(?:and|et)\b""", RegexOption.IGNORE_CASE)
+    private val packageUnit =
+        Regex(
+            """^(?:x\s*)?\d+(?:[.,]\d+)?\s*(?:oz|g|ml)\s*(?:cans?|bags?|packets?)$""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val alternative =
+        Regex("""\p{L}\s*(?:/|=|\bor\b|\bou\b)\s*\d""", RegexOption.IGNORE_CASE)
+    private val partOfOne = Regex("""^\s*of\s+an?\s+\p{L}""")
+    private val commentStart =
+        Regex(
+            """^\s*(?:\(|alors\b|soit\b|optionally\b|optional\b|you can\b|vous pouvez\b)""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    fun equivalentMeasure(quotes: List<String>) =
+        quotes.firstOrNull { alternative.containsMatchIn(it) }
+
+    private fun ingredientClauses(name: String, quote: String): List<String> {
+        val clauses = ingredientSeparator.split(spokenNumbers(quote)).filter { it.isNotBlank() }
+        if (
+            clauses.size <= 1 ||
+                sharedMeasure.containsMatchIn(quote) ||
+                (combination.containsMatchIn(name) &&
+                    combination.containsMatchIn(quote) &&
+                    numbers(quote).size == 1) ||
+                clauses.drop(1).all { commentStart.containsMatchIn(it) }
+        )
+            return listOf(quote)
+        val tokens = foodWord.findAll(normalize(name)).map { it.value }.toSet()
+        return clauses.filter { phrase ->
+            foodWord.findAll(normalize(phrase)).any { it.value in tokens }
+        }
+    }
+
+    fun recognizedUnit(unit: String) =
+        unit.isBlank() || unitPatterns.containsKey(unitKey(unit)) || packageUnit.matches(unit)
+
+    fun supportsQuantity(value: Double, unit: String, quotes: List<String>, name: String): Boolean {
+        if (unit.isBlank() && value in numbers(name)) return false
         val pattern =
             if (unit.isBlank()) null else unitPatterns[unitKey(unit)] ?: unitPattern(listOf(unit))
-        return supports(value, quotes) { suffix ->
+        return supports(value, quotes.flatMap { ingredientClauses(name, it) }) { suffix ->
             if (pattern == null)
                 countNounPattern.containsMatchIn(suffix) &&
-                    !ambiguousCount.containsMatchIn(suffix) &&
+                    (!ambiguousCount.containsMatchIn(suffix) ||
+                        (value < 1 && partOfOne.containsMatchIn(suffix))) &&
                     stepUnits.none { it.containsMatchIn(suffix) } &&
                     !knownUnitPattern.containsMatchIn(suffix)
             else pattern.containsMatchIn(suffix)
         }
     }
 
+    private val stageTime = Regex("""\b(?:cuisson|preparation|prep|cook(?:ing)? time)\b""")
+
     fun supportsMinutes(value: Int, quotes: List<String>): Boolean =
-        supports(value.toDouble(), quotes) { minutesPattern.containsMatchIn(it) }
+        supports(
+            value.toDouble(),
+            quotes.filterNot {
+                stageTime.containsMatchIn(normalize(it)) && !it.contains("total", ignoreCase = true)
+            },
+        ) {
+            minutesPattern.containsMatchIn(it)
+        }
 
     private fun supports(
         value: Double,

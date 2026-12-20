@@ -1,46 +1,33 @@
-const { chromium } = require(
-  process.env.MIRABELLE_PLAYWRIGHT_MODULE || "playwright",
-);
 const fs = require("fs");
 const path = require("path");
-const language = process.env.MIRABELLE_TEST_LANGUAGE || "en";
-const labels =
-  language === "fr"
-    ? {
-        search: "Rechercher pour ce lot",
-        settings: "Réglages",
-        entry: "Trouver les images manquantes (2)",
-        save: "Enregistrer la photo pour ",
-        change: "Changer la photo",
-        keep: "Garder cette photo",
-        current: "Photo actuelle",
-        stop: "Arrêter la recherche",
-        done: "Terminer",
-      }
-    : {
-        search: "Search this batch",
-        settings: "Settings",
-        entry: "Find missing images (2)",
-        save: "Save photo for ",
-        change: "Change photo",
-        keep: "Keep this photo",
-        current: "Current photo",
-        stop: "Stop searching",
-        done: "Done",
-      };
-const output = path.resolve(__dirname, "../outputs/recipe-images", language);
-fs.mkdirSync(output, { recursive: true });
-(async () => {
-  const browser = await chromium.launch({
-    headless: true,
-    ...(process.env.MIRABELLE_CHROME_PATH
-      ? { executablePath: process.env.MIRABELLE_CHROME_PATH }
-      : {}),
-  });
-  const context = await browser.newContext({
-    viewport: { width: 1360, height: 1000 },
-  });
-  const page = await context.newPage();
+
+async function checkRecipeImages(page, language, baseURL, output) {
+  const labels =
+    language === "fr"
+      ? {
+          search: "Rechercher pour ce lot",
+          settings: "Réglages",
+          entry: "Trouver les images manquantes (2)",
+          save: "Enregistrer la photo pour ",
+          change: "Changer la photo",
+          keep: "Garder cette photo",
+          current: "Photo actuelle",
+          stop: "Arrêter la recherche",
+          done: "Terminer",
+        }
+      : {
+          search: "Search this batch",
+          settings: "Settings",
+          entry: "Find missing images (2)",
+          save: "Save photo for ",
+          change: "Change photo",
+          keep: "Keep this photo",
+          current: "Current photo",
+          stop: "Stop searching",
+          done: "Done",
+        };
+  fs.mkdirSync(output, { recursive: true });
+  await page.setViewportSize({ width: 1360, height: 1000 });
   const recipes = [
     {
       id: "recipe-1",
@@ -162,19 +149,13 @@ fs.mkdirSync(output, { recursive: true });
     if (url.pathname.startsWith("/api/")) return json([]);
     return route.continue();
   });
-  await page.goto(
-    (process.env.MIRABELLE_TEST_BASE_URL || "http://localhost:8080") +
-      "/#/recipes",
-  );
-  await page.waitForTimeout(5000);
-  await page.keyboard.press("Tab");
+  await page.goto(baseURL + "/#/recipes");
+  await page.getByRole("button", { name: /Salmon with leeks/ }).waitFor();
   if (
     await page.getByRole("button", { name: labels.entry, exact: false }).count()
   )
     throw new Error("Image search must not appear on the recipe list");
   await page.getByText(labels.settings, { exact: true }).click({ force: true });
-  await page.waitForTimeout(1000);
-  await page.keyboard.press("Tab");
   await page
     .getByRole("button", { name: labels.entry, exact: false })
     .waitFor();
@@ -183,11 +164,11 @@ fs.mkdirSync(output, { recursive: true });
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(output, "settings-mobile.png") });
   await page.setViewportSize({ width: 1360, height: 1000 });
+  await page.getByText("Mirabelle", { exact: true }).waitFor();
   await page
     .getByRole("button", { name: labels.entry, exact: false })
     .click({ force: true });
-  await page.waitForTimeout(500);
-  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: labels.search, exact: true }).waitFor();
   if (
     await page
       .getByText("Already covered, steps without photos", { exact: true })
@@ -206,6 +187,7 @@ fs.mkdirSync(output, { recursive: true });
   await page
     .getByRole("button", { name: labels.stop, exact: true })
     .click({ force: true });
+  // The next queued search starts after 6100 ms.
   await page.waitForTimeout(6300);
   if (searches !== 1) throw new Error("Stop must cancel queued searches");
   await Promise.all([
@@ -216,7 +198,7 @@ fs.mkdirSync(output, { recursive: true });
       .getByRole("button", { name: labels.search, exact: true })
       .click({ force: true }),
   ]);
-  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: labels.stop, exact: true }).waitFor({ state: "hidden" });
   if (searches !== 2 || saves !== 0)
     throw new Error("Search must not save images");
   await page.screenshot({ path: path.join(output, "desktop.png") });
@@ -267,9 +249,29 @@ fs.mkdirSync(output, { recursive: true });
     { language, searches, saves, attempts },
   );
 
-  console.log("ERRORS", errors);
-  await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+}
+
+module.exports = { checkRecipeImages };
+
+async function main() {
+  const { chromium } = require(process.env.MIRABELLE_PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.MIRABELLE_CHROME_PATH,
+  });
+  try {
+    const language = process.env.MIRABELLE_TEST_LANGUAGE || "en";
+    const output = path.resolve(__dirname, "../outputs/recipe-images", language);
+    const baseURL = process.env.MIRABELLE_TEST_BASE_URL || "http://localhost:8080";
+    await checkRecipeImages(await browser.newPage(), language, baseURL, output);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

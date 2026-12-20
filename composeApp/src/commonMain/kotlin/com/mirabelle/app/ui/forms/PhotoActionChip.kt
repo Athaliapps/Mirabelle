@@ -26,6 +26,7 @@ internal fun PhotoActionChip(
     enabled: Boolean = true,
     loading: Boolean = false,
     maxLines: Int = 1,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(22.dp)),
@@ -35,6 +36,7 @@ internal fun PhotoActionChip(
     ) {
         TextButton(
             onClick = onClick,
+            modifier = modifier,
             enabled = enabled,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         ) {

@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,7 +70,7 @@ fun MeasurementTokensScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         colors = SettingsTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("unit-input"),
                     )
                     Button(
                         onClick = viewModel::addToken,
@@ -94,7 +95,7 @@ fun MeasurementTokensScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = SettingsTextFieldColors(),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag("unit-input"),
                         )
                         Button(
                             onClick = viewModel::addToken,
@@ -163,6 +164,7 @@ fun MeasurementTokensScreen(
                             } else {
                                 TextButton(
                                     onClick = { viewModel.deleteToken(token.token) },
+                                    modifier = Modifier.testTag("unit-delete-${token.token}"),
                                     enabled = !state.isSaving,
                                 ) {
                                     Icon(

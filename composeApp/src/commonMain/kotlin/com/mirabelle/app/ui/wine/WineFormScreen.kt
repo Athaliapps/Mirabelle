@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -164,6 +165,7 @@ fun WineFormScreen(wineId: String?, onDone: () -> Unit, onDeleted: () -> Unit = 
         error = state.error,
         onBack = onDone,
         onSave = viewModel::save,
+        saveModifier = Modifier.testTag("wine-save"),
         onSavedHandled = viewModel::markSavedHandled,
         onDeletedHandled = viewModel::markDeletedHandled,
         onDeleted = onDeleted,
@@ -559,6 +561,7 @@ private fun WineInformationSection(
         state.enrichmentError?.let { Text(it.asString(), color = WineRed, fontSize = 13.sp) }
         EditorialTextField(
             value = state.name,
+            inputModifier = Modifier.testTag("wine-name"),
             onChange = { viewModel.update { copy(name = it) } },
             label = stringResource(Res.string.field_name),
             error = state.errors["name"],
@@ -566,6 +569,7 @@ private fun WineInformationSection(
         Spacer(Modifier.height(12.dp))
         EditorialTextField(
             value = state.producer,
+            inputModifier = Modifier.testTag("wine-producer"),
             onChange = { viewModel.update { copy(producer = it) } },
             label = stringResource(Res.string.field_producer),
             error = state.errors["producer"],
@@ -581,6 +585,7 @@ private fun WineInformationSection(
                 )
                 EditorialTextField(
                     value = state.country,
+                    inputModifier = Modifier.testTag("wine-country"),
                     onChange = { viewModel.update { copy(country = it) } },
                     label = stringResource(Res.string.field_country),
                     error = state.errors["country"],
@@ -597,6 +602,7 @@ private fun WineInformationSection(
                 )
                 EditorialTextField(
                     value = state.country,
+                    inputModifier = Modifier.testTag("wine-country"),
                     onChange = { viewModel.update { copy(country = it) } },
                     label = stringResource(Res.string.field_country),
                     error = state.errors["country"],

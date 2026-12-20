@@ -5,6 +5,8 @@
 build/
 **/build/
 node_modules/
+**/node_modules/
+outputs/
 
 # IDE and operating-system files.
 .idea/

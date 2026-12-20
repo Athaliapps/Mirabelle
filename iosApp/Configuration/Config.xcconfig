@@ -10,6 +10,7 @@ MIRABELLE_DISPLAY_NAME = Mirabelle
 MIRABELLE_DISPLAY_NAME[config=Debug] = Mirabelle Staging
 PRODUCT_BUNDLE_IDENTIFIER = com.mirabelle.app.ios.production
 PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = com.mirabelle.app.ios.staging
+MIRABELLE_APP_BUNDLE_IDENTIFIER = com.mirabelle.app.ios.$(MIRABELLE_ENVIRONMENT)
 MIRABELLE_API_ORIGIN = https:$(SLASH)/mirabelle.cafe
 MIRABELLE_API_ORIGIN[config=Debug] = https:$(SLASH)/staging.mirabelle.cafe
 MIRABELLE_IDENTITY_ORIGIN = $(MIRABELLE_API_ORIGIN)

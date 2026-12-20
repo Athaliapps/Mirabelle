@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -170,14 +171,14 @@ private fun BasicLoginControls(state: AuthSessionUiState, viewModel: AuthSession
         OutlinedTextField(
             value = state.username,
             onValueChange = viewModel::updateUsername,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("auth-username"),
             label = { Text(stringResource(Res.string.auth_username)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = state.password,
             onValueChange = viewModel::updatePassword,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("auth-password"),
             label = { Text(stringResource(Res.string.auth_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
@@ -188,6 +189,7 @@ private fun BasicLoginControls(state: AuthSessionUiState, viewModel: AuthSession
             isBusy = state.isBusy,
             icon = { Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null) },
             onClick = viewModel::loginBasic,
+            modifier = Modifier.testTag("auth-login"),
         )
     }
 }
@@ -218,11 +220,12 @@ private fun AuthButton(
     isBusy: Boolean,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
         enabled = !isBusy,
-        modifier = Modifier.fillMaxWidth().height(50.dp),
+        modifier = modifier.fillMaxWidth().height(50.dp),
         shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
     ) {

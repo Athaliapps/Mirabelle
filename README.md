@@ -48,6 +48,9 @@ configuration in [the iOS build/TestFlight runbook](docs/ios-release-plan.md). S
 
 ## Verification
 
+See [UI tests](docs/ui-tests.md) to run the iPhone, Android, and web suites with disposable
+data. [GitLab CI](.gitlab-ci.yml) runs all three suites on each merge request.
+
 The production verification workflow lives at
 [.github/workflows/production-verification.yml](./.github/workflows/production-verification.yml). It
 runs on pull requests, pushes to `main`, and manual dispatches.

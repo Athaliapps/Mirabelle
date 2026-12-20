@@ -21,6 +21,15 @@ private final class AppStartup: ObservableObject {
     }
     func start() {
         do {
+            if ProcessInfo.processInfo.arguments.contains("--mirabelle-ui-test") {
+                let info = Bundle.main.infoDictionary ?? [:]
+                guard info["MirabelleEnvironment"] as? String == "development",
+                      info["MirabelleApiOrigin"] as? String == "http://127.0.0.1:18081",
+                      Bundle.main.bundleIdentifier == "com.mirabelle.app.ios.development" else {
+                    ready = false
+                    return
+                }
+            }
             try IosApplication.shared.initialize(services: nativeServices)
             ready = true
         } catch { ready = false }

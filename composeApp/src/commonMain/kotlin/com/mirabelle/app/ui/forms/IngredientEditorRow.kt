@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mirabelle.app.theme.AccentLight
@@ -34,21 +35,24 @@ fun IngredientEditorRow(
     onChange: (EditableIngredientFields) -> Unit,
     onRemove: () -> Unit,
     quantityError: String? = null,
+    fieldTag: (String) -> String,
 ) {
     if (compact) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IngredientNameField(ingredient = ingredient, onChange = onChange)
+            IngredientNameField(ingredient = ingredient, onChange = onChange, fieldTag = fieldTag)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 IngredientQtyField(
+                    fieldTag = fieldTag,
                     errorText = quantityError,
                     ingredient = ingredient,
                     onChange = onChange,
                     modifier = Modifier.weight(1f),
                 )
                 IngredientUnitField(
+                    fieldTag = fieldTag,
                     ingredient = ingredient,
                     onChange = onChange,
                     modifier = Modifier.weight(1f),
@@ -62,17 +66,20 @@ fun IngredientEditorRow(
             verticalAlignment = Alignment.Top,
         ) {
             IngredientNameField(
+                fieldTag = fieldTag,
                 ingredient = ingredient,
                 onChange = onChange,
                 modifier = Modifier.weight(1.7f),
             )
             IngredientQtyField(
+                fieldTag = fieldTag,
                 errorText = quantityError,
                 ingredient = ingredient,
                 onChange = onChange,
                 modifier = Modifier.weight(0.7f),
             )
             IngredientUnitField(
+                fieldTag = fieldTag,
                 ingredient = ingredient,
                 onChange = onChange,
                 modifier = Modifier.weight(0.7f),
@@ -84,12 +91,14 @@ fun IngredientEditorRow(
 
 @Composable
 private fun IngredientNameField(
+    fieldTag: (String) -> String,
     ingredient: EditableIngredientFields,
     onChange: (EditableIngredientFields) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EditorialTextField(
         value = ingredient.name,
+        inputModifier = Modifier.testTag(fieldTag("ingredient")),
         onChange = { onChange(ingredient.copy(name = it)) },
         label = stringResource(Res.string.field_ingredient),
         modifier = modifier,
@@ -98,6 +107,7 @@ private fun IngredientNameField(
 
 @Composable
 private fun IngredientQtyField(
+    fieldTag: (String) -> String,
     ingredient: EditableIngredientFields,
     onChange: (EditableIngredientFields) -> Unit,
     modifier: Modifier = Modifier,
@@ -105,6 +115,7 @@ private fun IngredientQtyField(
 ) {
     EditorialTextField(
         value = ingredient.qty,
+        inputModifier = Modifier.testTag(fieldTag("quantity")),
         onChange = { onChange(ingredient.copy(qty = it)) },
         label = stringResource(Res.string.field_qty),
         modifier = modifier,
@@ -115,12 +126,14 @@ private fun IngredientQtyField(
 
 @Composable
 private fun IngredientUnitField(
+    fieldTag: (String) -> String,
     ingredient: EditableIngredientFields,
     onChange: (EditableIngredientFields) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EditorialTextField(
         value = ingredient.unit,
+        inputModifier = Modifier.testTag(fieldTag("unit")),
         onChange = { onChange(ingredient.copy(unit = it)) },
         label = stringResource(Res.string.field_unit),
         modifier = modifier,

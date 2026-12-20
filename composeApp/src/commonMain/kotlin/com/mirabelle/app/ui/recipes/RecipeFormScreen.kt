@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -154,6 +155,7 @@ fun RecipeFormScreen(
         stringResource(if (isEditing) Res.string.title_edit_recipe else Res.string.title_new_recipe)
     EditorialFormScaffold(
         title = fallbackTitle,
+        saveModifier = Modifier.testTag("recipe-save"),
         saveLabel =
             stringResource(
                 if (state.isSaving) Res.string.action_saving else Res.string.action_save_recipe
@@ -258,6 +260,7 @@ private fun HeroPhotoEditor(
             label = stringResource(Res.string.action_choose_image),
             icon = Icons.Outlined.Image,
             onClick = picker::pickFromLibrary,
+            modifier = Modifier.testTag("recipe-choose-image"),
         )
         PhotoActionChip(
             label = stringResource(Res.string.action_take_photo),
@@ -321,6 +324,7 @@ private fun ImportFromUrlEditor(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     EditorialTextField(
                         value = state.importUrl,
+                        inputModifier = Modifier.testTag("recipe-import-url"),
                         onChange = viewModel::updateImportUrl,
                         label = stringResource(Res.string.field_import_url),
                         enabled = !state.isPhotoScanning && !state.isSaving,
@@ -334,6 +338,7 @@ private fun ImportFromUrlEditor(
                 ) {
                     EditorialTextField(
                         value = state.importUrl,
+                        inputModifier = Modifier.testTag("recipe-import-url"),
                         onChange = viewModel::updateImportUrl,
                         label = stringResource(Res.string.field_import_url),
                         enabled = !state.isPhotoScanning && !state.isSaving,
@@ -406,6 +411,7 @@ private fun RecipeInformationSection(
     ) {
         EditorialTextField(
             value = state.name,
+            inputModifier = Modifier.testTag("recipe-name"),
             onChange = viewModel::updateName,
             label = stringResource(Res.string.field_name),
             error = state.validationErrors["name"],
@@ -414,6 +420,7 @@ private fun RecipeInformationSection(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EditorialTextField(
                 value = state.time,
+                inputModifier = Modifier.testTag("recipe-time"),
                 onChange = viewModel::updateTime,
                 label = stringResource(Res.string.field_minutes),
                 error = state.validationErrors["time"],
@@ -422,6 +429,7 @@ private fun RecipeInformationSection(
             )
             EditorialTextField(
                 value = state.servings,
+                inputModifier = Modifier.testTag("recipe-servings"),
                 onChange = viewModel::updateServings,
                 label = stringResource(Res.string.field_servings),
                 error = state.validationErrors["servings"],
@@ -497,6 +505,7 @@ private fun IngredientsEditor(
             }
             IngredientEditorRow(
                 ingredient = ingredient.toEditableFields(),
+                fieldTag = { "recipe-$it-$index" },
                 compact = compact,
                 quantityError =
                     if (ingredient.quantityNeedsReview)
@@ -614,6 +623,7 @@ private fun StepEditorCard(
             }
             EditorialTextField(
                 value = step.text,
+                inputModifier = Modifier.testTag("recipe-step-$index"),
                 onChange = { viewModel.updateStep(index, it) },
                 label = stringResource(Res.string.field_step_number, "${index + 1}"),
                 minLines = 3,

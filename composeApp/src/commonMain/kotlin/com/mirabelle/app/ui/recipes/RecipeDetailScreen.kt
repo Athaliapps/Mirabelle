@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -374,12 +375,14 @@ private fun RecipeHeaderActions(
         EditorialHeaderActionButton(
             label = stringResource(Res.string.action_cook),
             onClick = onCook,
+            modifier = Modifier.testTag("recipe-cook"),
             icon = Icons.Outlined.Restaurant,
             containerColor = AccentDark,
         )
         EditorialHeaderActionButton(
             label = stringResource(Res.string.action_add_to_shopping),
             onClick = onAddToShopping,
+            modifier = Modifier.testTag("recipe-shopping"),
             icon = Icons.Outlined.ShoppingCart,
             showLabel = !compact,
             isLoading = isAddingToShopping,
@@ -387,6 +390,7 @@ private fun RecipeHeaderActions(
         EditorialHeaderActionButton(
             label = stringResource(Res.string.action_edit_recipe),
             onClick = onEdit,
+            modifier = Modifier.testTag("recipe-edit"),
         )
     }
     if (compact) {

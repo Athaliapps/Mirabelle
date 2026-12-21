@@ -56,9 +56,12 @@ test('recipe form validates, saves, reopens, edits, and adds to shopping', async
   await enter(page, page.getByRole('textbox', { name: 'Unit', exact: true }).first(), 'g');
   await enter(page, page.getByRole('textbox', { name: 'Step 1', exact: true }), 'Boil the rice.');
   await page.getByRole('button', { name: 'Save recipe' }).click({ force: true });
+  await expect(page.getByRole('button', { name: 'Save recipe' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
   await page.getByRole('button', { name: new RegExp(name) }).click({ force: true });
-  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(name) })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add to shopping list' })).toBeVisible();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click({ force: true });
   await expect(page.getByText('Edit Recipe', { exact: true })).toBeVisible();
   const edited = `${name} Edited`;
@@ -66,6 +69,8 @@ test('recipe form validates, saves, reopens, edits, and adds to shopping', async
   await expect(nameField).toHaveText(name);
   await enter(page, nameField, edited);
   await page.getByRole('button', { name: 'Save recipe' }).click({ force: true });
+  await expect(page.getByRole('button', { name: 'Save recipe' })).toHaveCount(0);
+  await expect(nameField).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add to shopping list' })).toBeVisible();
   await expect(page.getByText(edited, { exact: true })).toBeVisible();
   await page.reload();

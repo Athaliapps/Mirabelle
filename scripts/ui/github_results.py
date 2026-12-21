@@ -68,11 +68,22 @@ def report(label, result):
     return success
 
 
+def report_build_failure(platform):
+    if not os.environ.get("RUNNER_TEMP"):
+        return
+    log = Path(os.environ["RUNNER_TEMP"]) / f"{platform}-ui.log"
+    if log.is_file():
+        errors = build_errors(log)
+        if errors:
+            report(f"{platform} build", (0, 0, errors))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("android", "ios", "web"))
     platform = parser.parse_args().platform
     checks = []
+    missing_ui_results = False
     for mode in ("main", "auth"):
         folder = Path("outputs/ui") / platform / mode
         if platform == "ios":
@@ -81,19 +92,16 @@ def main():
             result = junit_results(folder.glob("results/**/TEST-*.xml"))
         else:
             result = junit_results(folder.glob("junit.xml"))
+        missing_ui_results |= result[1] == 0
         checks.append(report(f"{platform} UI {mode}", result))
     if platform != "android":
         task = "iosSimulatorArm64Test" if platform == "ios" else "wasmJsBrowserTest"
         for module in ("shared", "composeApp"):
             folder = Path(module) / "build/test-results" / task
             checks.append(report(f"{module} {task}", junit_results(folder.glob("TEST-*.xml"))))
+    if missing_ui_results:
+        report_build_failure(platform)
     if not all(checks):
-        if os.environ.get("RUNNER_TEMP"):
-            log = Path(os.environ["RUNNER_TEMP"]) / f"{platform}-ui.log"
-            if log.is_file():
-                errors = build_errors(log)
-                if errors:
-                    report(f"{platform} build", (0, 0, errors))
         raise SystemExit(1)
 
 

@@ -114,6 +114,15 @@ class MirabelleUITestCase: XCTestCase {
         XCTFail("Recipe field remains hidden: \(field.identifier), frame: \(field.frame)")
     }
 
+    func waitForFieldValue(_ field: XCUIElement, containing value: String) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        repeat {
+            if (field.value as? String)?.contains(value) == true { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        return (field.value as? String)?.contains(value) == true
+    }
+
     func enter(_ value: String, in name: String, replacing: Bool = false) {
         let field = tagged(name)
         XCTAssertTrue(field.waitForExistence(timeout: 20), "Missing field: \(name)")
@@ -143,11 +152,7 @@ class MirabelleUITestCase: XCTestCase {
         }
         app.typeText(value)
         if name != "auth-password" {
-            let predicate = NSPredicate(format: "value CONTAINS %@", value)
-            let expectation = XCTNSPredicateExpectation(predicate: predicate, object: field)
-            let result = XCTWaiter.wait(for: [expectation], timeout: 5)
-            XCTAssertEqual(result, .completed,
-                "Text did not reach \(name): \(field.value as? String ?? "")")
+            XCTAssertTrue(waitForFieldValue(field, containing: value), "Text did not reach \(name)")
         }
     }
 }

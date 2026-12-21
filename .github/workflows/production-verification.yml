@@ -245,9 +245,11 @@ jobs:
         run: docker compose --env-file .env.example config -q
 
       - name: Build production image
+        shell: bash
         run: |
           sed -i 's/^mirabelle.version=.*/mirabelle.version=0.0.0/' gradle.properties
-          docker build --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci .
+          docker build --progress=plain --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci . 2>&1 |
+            sed -u 's/^ERROR: /::error title=Docker build::/'
 
       - name: Check text and video import configuration
         run: scripts/smoke-video-compose.sh mirabelle:ci

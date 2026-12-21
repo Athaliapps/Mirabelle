@@ -11,16 +11,16 @@ if [ -z "$cmake" ]; then
 fi
 [ -x "$cmake" ] || { echo "error: Install CMake or set CMAKE_BIN in Local.xcconfig"; exit 1; }
 
-if [ -n "${TOOLCHAIN_DIR:-}" ]; then
-    export CC="$TOOLCHAIN_DIR/usr/bin/clang"
-    export CXX="$TOOLCHAIN_DIR/usr/bin/clang++"
-fi
+cc=$(xcrun --sdk "$SDKROOT" --find clang)
+cxx=$(xcrun --sdk "$SDKROOT" --find clang++)
+[ -x "$cc" ] && [ -x "$cxx" ] || { echo "error: Missing Xcode compilers for $SDKROOT"; exit 1; }
 if [ -x "$(dirname "$cmake")/ninja" ]; then
     set -- -G Ninja "-DCMAKE_MAKE_PROGRAM=$(dirname "$cmake")/ninja"
 else
     set -- -G "Unix Makefiles"
 fi
 "$cmake" -S "$source_dir/whisper.cpp" -B "$build_dir" "$@" \
+    -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDKROOT" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY="$build_dir/lib" -DBUILD_SHARED_LIBS=OFF \

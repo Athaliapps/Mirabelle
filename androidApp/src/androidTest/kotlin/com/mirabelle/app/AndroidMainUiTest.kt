@@ -2,6 +2,7 @@ package com.mirabelle.app
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -290,10 +291,7 @@ class AndroidMainUiTest {
         rule.onNodeWithTag("recipe-name").performTextInput("Android image draft")
         rule.onNodeWithTag("recipe-name").assertTextContains("Android image draft")
         rule.onNodeWithTag("recipe-choose-image").performClick()
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        rule.waitUntil(10_000) { scenario.state != Lifecycle.State.RESUMED }
-        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-        rule.waitUntil(10_000) { scenario.state == Lifecycle.State.RESUMED }
+        cancelExternalPicker()
         rule.waitForIdle()
         waitForTag("recipe-name")
         rule.onNodeWithTag("recipe-name").assertTextContains("Android image draft")
@@ -330,12 +328,35 @@ class AndroidMainUiTest {
         rule.onNodeWithTag("nav-settings").performClick()
         waitForText("Import archive")
         rule.onNodeWithTag("settings-import").performScrollTo().performClick()
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        rule.waitUntil(20_000) { scenario.state != Lifecycle.State.RESUMED }
-        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-        rule.waitUntil(20_000) { scenario.state == Lifecycle.State.RESUMED }
+        cancelExternalPicker()
         rule.waitForIdle()
         waitForText("Import / Export")
+    }
+
+    private fun cancelExternalPicker() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+        fun pickerIsOpen(): Boolean {
+            if (scenario.state == Lifecycle.State.RESUMED) return false
+            var appHasFocus = true
+            scenario.onActivity { appHasFocus = it.hasWindowFocus() }
+            return !appHasFocus
+        }
+
+        rule.waitUntil(20_000) { pickerIsOpen() }
+        var backActions = 0
+        var nextBack = 0L
+        rule.waitUntil(20_000) {
+            if (scenario.state == Lifecycle.State.RESUMED) return@waitUntil true
+            val now = SystemClock.elapsedRealtime()
+            if (backActions < 3 && now >= nextBack && pickerIsOpen()) {
+                assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+                backActions++
+                nextBack = now + 3_000
+            }
+            false
+        }
+        assertTrue("The picker closed before Back was sent", backActions > 0)
     }
 
     private fun waitForText(text: String) {

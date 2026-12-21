@@ -25,6 +25,7 @@ module.exports = defineConfig({
   expect: { timeout: 15000 },
   reporter: [
     ['list'],
+    ...(process.env.GITHUB_ACTIONS === 'true' ? [['github']] : []),
     ['junit', { outputFile: path.join(output, 'junit.xml') }],
     ['html', { outputFolder: path.join(output, 'report'), open: 'never' }],
   ],
@@ -32,9 +33,10 @@ module.exports = defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL,
-    launchOptions: process.env.MIRABELLE_CHROME_PATH
-      ? { executablePath: process.env.MIRABELLE_CHROME_PATH }
-      : {},
+    launchOptions: {
+      args: ['--use-angle=swiftshader'],
+      executablePath: process.env.MIRABELLE_CHROME_PATH,
+    },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

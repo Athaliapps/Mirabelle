@@ -129,6 +129,10 @@ jobs:
           export CHROME_BIN
           ./gradlew --configure-on-demand :composeApp:wasmJsBrowserTest :shared:wasmJsBrowserTest --no-daemon
 
+      - name: Check web results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py web
+
       - name: Upload web results
         if: always()
         uses: actions/upload-artifact@v7
@@ -164,7 +168,12 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -accel-check
 
       - name: Run Android workflows and sign-in
-        run: scripts/ui/android-emulator.sh
+        shell: bash
+        run: scripts/ui/android-emulator.sh 2>&1 | tee "$RUNNER_TEMP/android-ui.log"
+
+      - name: Check Android results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py android
 
       - name: Upload Android results
         if: always()
@@ -204,7 +213,12 @@ jobs:
         run: ./gradlew :shared:iosSimulatorArm64Test :composeApp:iosSimulatorArm64Test --no-daemon
 
       - name: Run iPhone workflows, media checks and sign-in
-        run: python3 scripts/ui/run.py ios
+        shell: bash
+        run: python3 scripts/ui/run.py ios 2>&1 | tee "$RUNNER_TEMP/ios-ui.log"
+
+      - name: Check iOS results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py ios
 
       - name: Upload iOS results
         if: always()

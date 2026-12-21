@@ -152,8 +152,9 @@ Gradle verification and Docker smoke tests run independently.
 | `ui-android` | Ubuntu with KVM and an Android 35 Pixel 6 emulator | `ui-android-results` |
 | `ui-ios` | Apple Silicon with Xcode 27, iPhone UI, Kotlin, Share and media tests | `ui-ios-results` |
 
-Open the run in **Actions → Production Verification**. Check each job, including the
-sign-in mode. Download the result artifacts within seven days. Open the iOS
+Open the run in **Actions → Production Verification**. Each platform job reports
+test counts for the main and sign-in modes. A missing report or skipped test fails
+the job. Download the result artifacts within seven days. Open the iOS
 `main-*.xcresult` and `auth-*.xcresult` bundles in Xcode. The iOS XML files cover
 the Kotlin tests. These jobs require no release keys, hosted account, or GitLab runner.
 

@@ -26,6 +26,56 @@ def junit_results(paths):
     return total - len(failures), total, failures
 
 
+IOS_ASSERTIONS = re.compile(
+    r"^(?:XCTAssertTrue failed - |failed - )?("
+    r"(?:Control|Form field) remains hidden"
+    r"(?:: (?:recipe|wine|drink|cocktail|dinner|nav|settings|unit)-[a-z0-9-]{1,48}"
+    r"(?:, frame: \(-?[0-9.]+, -?[0-9.]+, [0-9.]+, [0-9.]+\))?)?"
+    r"|(?:Missing (?:control|field)|Keyboard did not open for|Text did not reach)"
+    r"(?::? (?:recipe|wine|drink|cocktail|dinner|nav|settings|unit)-[a-z0-9-]{1,48})?"
+    r"|Missing text(?: after scrolling)?|Missing shopping item"
+    r"|Import control is hidden|Archive picker did not (?:open|close)"
+    r"|Failed to synthesize event: Neither element nor any descendant has keyboard focus)"
+    r"(?=$|[:. ,])"
+)
+
+
+def xcode_source_location(nodes, test_name):
+    for node in nodes:
+        location = xcode_source_location(node.get("children", []), test_name)
+        if location:
+            return location
+        if node.get("name", "").endswith(f".{test_name}") or node.get("nodeType") == "Test Case Run":
+            source = node.get("sourceLocation", {})
+            file = Path(source.get("filePath", "")).name
+            line = source.get("lineNumber")
+            if file == "MirabelleUITests.swift" and isinstance(line, int) and line > 0:
+                return f"{file}:{line}"
+    return ""
+
+
+def xcode_failure(item, bundle, mode):
+    name = item["testName"]
+    test_id = item.get("testIdentifierString")
+    if test_id:
+        try:
+            details = json.loads(subprocess.check_output([
+                "xcrun", "xcresulttool", "get", "test-results", "test-details",
+                "--path", str(bundle), "--test-id", test_id,
+            ], stderr=subprocess.DEVNULL, timeout=15))
+            source = xcode_source_location(details.get("testRuns", []), name)
+            if source:
+                name = f"{name} ({source})"
+        except (subprocess.SubprocessError, json.JSONDecodeError):
+            pass
+    if mode == "main":
+        first_line = item.get("failureText", "")[:240].partition("\n")[0].rstrip()
+        match = IOS_ASSERTIONS.match(first_line)
+        if match:
+            return f"{name}: {match[1][:144]}"
+    return name
+
+
 def xcode_results(mode):
     folder = Path("build/ios-ui-tests")
     bundles = list(folder.glob(f"{mode}-*.xcresult"))
@@ -39,7 +89,7 @@ def xcode_results(mode):
     summary = json.loads(subprocess.check_output([
         "xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundles[0])
     ]))
-    failures = [item["testName"] for item in summary.get("testFailures", [])]
+    failures = [xcode_failure(item, bundles[0], mode) for item in summary.get("testFailures", [])]
     return summary.get("passedTests", 0), summary.get("totalTestCount", 0), failures
 
 

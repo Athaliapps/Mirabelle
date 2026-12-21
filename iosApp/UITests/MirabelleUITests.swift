@@ -55,11 +55,11 @@ class MirabelleUITestCase: XCTestCase {
         }
     }
 
-    func scrollTowardAndWait(_ element: XCUIElement) {
+    func scrollTowardAndWait(_ element: XCUIElement, formField: Bool = false) {
         dismissKeyboardTutorial()
         let keyboardVisible = app.keyboards.firstMatch.exists
         let height = app.frame.height
-        let targetY = height * (keyboardVisible ? 0.33 : 0.55)
+        let targetY = height * (keyboardVisible || formField ? 0.33 : 0.55)
         let isAbove = element.frame.midY < targetY
         let distance = min(abs(element.frame.midY - targetY), height * (keyboardVisible ? 0.12 : 0.3))
         let startY = isAbove ? (keyboardVisible ? 0.27 : 0.35) : (keyboardVisible ? 0.39 : 0.7)
@@ -67,12 +67,17 @@ class MirabelleUITestCase: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: startY))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: endY))
         start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        waitForStableFrame(element)
+    }
+
+    func waitForStableFrame(_ element: XCUIElement) {
         var previous = element.frame
         var stableSamples = 0
         for _ in 0..<12 {
             Thread.sleep(forTimeInterval: 0.25)
             let current = element.frame
-            stableSamples = abs(current.minY - previous.minY) < 1 ? stableSamples + 1 : 0
+            let stable = abs(current.minY - previous.minY) < 1 && abs(current.maxY - previous.maxY) < 1
+            stableSamples = stable ? stableSamples + 1 : 0
             if stableSamples == 2 { return }
             previous = current
         }
@@ -90,7 +95,13 @@ class MirabelleUITestCase: XCTestCase {
     func tapTag(_ name: String) {
         let element = tagged(name)
         XCTAssertTrue(element.waitForExistence(timeout: 20), "Missing control: \(name)")
-        reveal(element)
+        if name.hasSuffix("-save") {
+            waitForStableFrame(element)
+            XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10),
+                "Control remains hidden: \(name), frame: \(element.frame)")
+        } else {
+            reveal(element)
+        }
         element.tap()
     }
 
@@ -101,17 +112,18 @@ class MirabelleUITestCase: XCTestCase {
         element.tap()
     }
 
-    func revealRecipeField(_ field: XCUIElement) {
+    func revealFormField(_ field: XCUIElement) {
+        waitForStableFrame(field)
         for _ in 0..<40 {
             let frame = field.frame
             let height = app.frame.height
-            let bottom = app.keyboards.firstMatch.exists ? height * 0.42 : height * 0.85
+            let bottom = height * 0.46
             if field.isHittable && frame.minY > height * 0.23 && frame.maxY < bottom {
                 return
             }
-            scrollTowardAndWait(field)
+            scrollTowardAndWait(field, formField: true)
         }
-        XCTFail("Recipe field remains hidden: \(field.identifier), frame: \(field.frame)")
+        XCTFail("Form field remains hidden: \(field.identifier), frame: \(field.frame)")
     }
 
     func waitForFieldValue(_ field: XCUIElement, containing value: String) -> Bool {
@@ -126,8 +138,9 @@ class MirabelleUITestCase: XCTestCase {
     func enter(_ value: String, in name: String, replacing: Bool = false) {
         let field = tagged(name)
         XCTAssertTrue(field.waitForExistence(timeout: 20), "Missing field: \(name)")
-        if name.hasPrefix("recipe-") {
-            revealRecipeField(field)
+        let isFormField = name.hasPrefix("recipe-") || name.hasSuffix("-name")
+        if isFormField {
+            revealFormField(field)
         } else {
             reveal(field)
         }
@@ -135,7 +148,7 @@ class MirabelleUITestCase: XCTestCase {
             ? CGVector(dx: 0.5, dy: 0.5) : CGVector(dx: 0.75, dy: 0.72)
         let hadKeyboard = app.keyboards.firstMatch.exists
         field.coordinate(withNormalizedOffset: tapOffset).tap()
-        if name.hasPrefix("recipe-") {
+        if isFormField {
             dismissKeyboardTutorial()
             if !hadKeyboard {
                 for _ in 0..<2 {
@@ -239,18 +252,15 @@ final class MirabelleMainUITests: MirabelleUITestCase {
         expectText("Import / Export")
         expectText("Language")
         let importButton = tagged("settings-import")
-        for _ in 0..<8 {
-            if importButton.exists && importButton.isHittable { break }
-            app.swipeUp(velocity: .slow)
-        }
-        XCTAssertTrue(importButton.isHittable, "Import control is hidden")
+        XCTAssertTrue(importButton.waitForExistence(timeout: 20), "Import control is hidden")
+        reveal(importButton)
+        waitForStableFrame(importButton)
         importButton.tap()
         let cancel = app.buttons["Cancel"].firstMatch
-        if !cancel.waitForExistence(timeout: 4) {
-            tapTag("settings-import")
-        }
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Archive picker did not open")
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 30),
+            "Archive picker did not open")
         cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 15), "Archive picker did not close")
         expectText("Import / Export")
         expectTextAfterScrolling("Import measurement units")
         tapLabel("Import measurement units")

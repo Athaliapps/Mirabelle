@@ -121,7 +121,8 @@ summary = json.loads(result.stdout)
 count = summary.get("totalTestCount", 0)
 if count < 1:
     raise SystemExit(f"No {test_class} tests ran")
-if summary.get("failedTests", 0) > 0:
-    raise SystemExit(f"{summary['failedTests']} {test_class} tests failed")
+passed = summary.get("passedTests", 0)
+if passed != count or summary.get("skippedTests", 0) or summary.get("failedTests", 0):
+    raise SystemExit(f"Only {passed} of {count} {test_class} tests passed")
 print(f"{test_class}: {count} tests passed")
 PY

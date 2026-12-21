@@ -108,6 +108,8 @@ for path in glob.glob("androidApp/build/outputs/androidTest-results/connected/**
         if case.attrib.get("classname") == test_class and (
             not method or case.attrib.get("name") == method
         ):
+            if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                sys.exit(f"Android UI test did not pass: {test_class}.{case.get('name')}")
             count += 1
 if count == 0:
     sys.exit(f"No tests ran for {test_class}")

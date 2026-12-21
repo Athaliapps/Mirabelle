@@ -139,6 +139,24 @@ For debugging, add `--serve` to a single mode to keep its server running without
 launching tests. Press Control-C to stop the server. Check `server.log` in the
 output directory for the selected platform and mode.
 
+## GitHub Actions
+
+[Production Verification](../.github/workflows/production-verification.yml) runs on branch
+pushes, pull requests, and manual runs. The `ui-build` job builds the server JAR once.
+The three test jobs download that JAR and run in parallel on GitHub-hosted machines.
+Gradle verification and Docker smoke tests run independently.
+
+| Job | Host and tests | Result artifact |
+| --- | --- | --- |
+| `ui-web` | Ubuntu, Playwright with Chromium, Kotlin browser tests | `ui-web-results` |
+| `ui-android` | Ubuntu with KVM and an Android 35 Pixel 6 emulator | `ui-android-results` |
+| `ui-ios` | Apple Silicon with Xcode 27, iPhone UI, Kotlin, Share and media tests | `ui-ios-results` |
+
+Open the run in **Actions → Production Verification**. Check each job, including the
+sign-in mode. Download the result artifacts within seven days. Open the iOS
+`main-*.xcresult` and `auth-*.xcresult` bundles in Xcode. The iOS XML files cover
+the Kotlin tests. These jobs require no release keys, hosted account, or GitLab runner.
+
 ## GitLab merge requests
 
 The `ui-build` job builds the server and web bundle once. After it succeeds,

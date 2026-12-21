@@ -37,7 +37,7 @@ config.write_text("\n".join(lines + ["hw.keyboard=yes", ""]))
 PY
 mkdir -p outputs/ui/android
 emulator -avd "$name" -port 5554 -accel on -no-window -no-audio -no-snapshot \
-    -gpu swiftshader_indirect >outputs/ui/android/emulator.log 2>&1 &
+    -gpu swiftshader >outputs/ui/android/emulator.log 2>&1 &
 emulator_pid=$!
 for ((i = 0; i < 180; i++)); do
     if ! kill -0 "$emulator_pid" 2>/dev/null; then

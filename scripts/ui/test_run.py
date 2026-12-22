@@ -118,3 +118,86 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual([call.args[1] for call in execute.call_args_list], ["main", "auth"])
         self.assertNotEqual(*[call.args[2] for call in execute.call_args_list])
         self.assertTrue(all(not call.args[2].exists() for call in execute.call_args_list))
+
+
+class AndroidRetryTest(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.output = self.root / "outputs/ui/android"
+        self.modes = []
+        self.fixtures = []
+
+    def run_suite(self, outcomes, retries="2", *, fails=False):
+        remaining = iter(outcomes)
+
+        def execute(platform, mode, folder, serve):
+            self.modes.append(mode)
+            self.fixtures.append(folder)
+            result = next(remaining)
+            if result is not None:
+                report = self.output / mode / "results/TEST-suite.xml"
+                report.parent.mkdir(parents=True, exist_ok=True)
+                classname = f"com.mirabelle.app.Android{mode.title()}UiTest"
+                detail = "" if result == "pass" else f"<{result}/>"
+                report.write_text(
+                    f'<testsuite><testcase classname="{classname}" name="testUi">'
+                    f"{detail}</testcase></testsuite>"
+                )
+            if result != "pass":
+                raise subprocess.CalledProcessError(1, ["test"])
+
+        env = {"CI": "true"}
+        if retries is not None:
+            env["MIRABELLE_ANDROID_UI_RETRIES"] = retries
+        with patch.dict(os.environ, env, clear=True), patch.object(run, "ROOT", self.root):
+            with patch("sys.argv", ["run.py", "android"]), patch("sys.stderr"), patch("sys.stdout"):
+                with patch.object(run, "run", side_effect=execute):
+                    if fails:
+                        with self.assertRaisesRegex(SystemExit, "failed in main"):
+                            run.main()
+                    else:
+                        run.main()
+
+    def test_retry_uses_fresh_fixture_and_keeps_failed_report(self):
+        self.run_suite(["failure", "pass", "pass"])
+
+        self.assertEqual(self.modes, ["main", "main", "auth"])
+        self.assertEqual(len(set(self.fixtures)), 3)
+        self.assertTrue(all(not folder.exists() for folder in self.fixtures))
+        archived = self.output / "retries/main-1/results/TEST-suite.xml"
+        self.assertIn("<failure", archived.read_text())
+        self.assertNotIn("<failure", (self.output / "main/results/TEST-suite.xml").read_text())
+
+    def test_persistent_failure_exhausts_retries_and_still_runs_auth(self):
+        self.run_suite(["error", "error", "error", "pass"], fails=True)
+
+        self.assertEqual(self.modes, ["main", "main", "main", "auth"])
+        self.assertIn("<error", (self.output / "main/results/TEST-suite.xml").read_text())
+
+    def test_auth_retry_does_not_repeat_main(self):
+        self.run_suite(["pass", "failure", "pass"])
+
+        self.assertEqual(self.modes, ["main", "auth", "auth"])
+
+    def test_failure_without_report_does_not_retry(self):
+        self.run_suite([None, "pass"], fails=True)
+
+        self.assertEqual(self.modes, ["main", "auth"])
+
+    def test_skipped_test_does_not_retry(self):
+        self.run_suite(["skipped", "pass"], fails=True)
+
+        self.assertEqual(self.modes, ["main", "auth"])
+
+    def test_retry_ignores_report_from_previous_attempt(self):
+        self.run_suite(["failure", None, "pass"], fails=True)
+
+        self.assertEqual(self.modes, ["main", "main", "auth"])
+        self.assertFalse((self.output / "main/results/TEST-suite.xml").exists())
+
+    def test_retries_are_disabled_by_default(self):
+        self.run_suite(["failure", "pass"], retries=None, fails=True)
+
+        self.assertEqual(self.modes, ["main", "auth"])

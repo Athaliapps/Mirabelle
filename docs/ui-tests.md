@@ -168,6 +168,13 @@ the job. Download the result artifacts within seven days. Open the iOS
 `main-*.xcresult` and `auth-*.xcresult` bundles in Xcode. The iOS XML files cover
 the Kotlin tests. These jobs require no release keys, hosted account, or GitLab runner.
 
+GitHub Actions sets `MIRABELLE_ANDROID_UI_RETRIES=2`. When an Android test reports
+a failure or error, the runner repeats only the affected mode (main or sign-in).
+Each attempt starts a new server with a fresh database. The third failure fails the job.
+Setup failures and missing reports do not trigger retries. The runner keeps earlier
+reports and screenshots under `retries/` in `ui-android-results`. The usual `main/`
+and `auth/` directories contain the final results. Local runs default to no retries.
+
 ## GitLab merge requests
 
 The `ui-build` job builds the server and web bundle once. After it succeeds,

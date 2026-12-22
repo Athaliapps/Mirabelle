@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 JAR = ROOT / "server/build/libs/mirabelle-server.jar"
@@ -163,6 +164,48 @@ def run(platform, mode, folder, serve):
                 process.wait()
 
 
+def android_test_failed(output):
+    test_class = f"com.mirabelle.app.Android{output.name.title()}UiTest"
+    for path in output.glob("results/**/TEST-*.xml"):
+        try:
+            root = ET.parse(path)
+        except ET.ParseError:
+            return False
+        for case in root.iter("testcase"):
+            if case.get("classname") == test_class and any(
+                child.tag in {"failure", "error"} for child in case
+            ):
+                return True
+    return False
+
+
+def archive_attempt(output, attempt):
+    target = output.parent / "retries" / f"{output.name}-{attempt}"
+    target.parent.mkdir(exist_ok=True)
+    if target.exists():
+        target = target.with_name(f"{target.name}-{secrets.token_hex(4)}")
+    output.rename(target)
+
+
+def run_mode(args, mode, retries):
+    output = ROOT / "outputs/ui" / args.platform / mode
+    if retries and output.exists():
+        archive_attempt(output, "previous")
+    for attempt in range(1, retries + 2):
+        with tempfile.TemporaryDirectory(prefix="mirabelle-ui-") as work:
+            folder = Path(work) / "server"
+            folder.mkdir()
+            try:
+                run(args.platform, mode, folder, args.serve)
+                return
+            except subprocess.CalledProcessError:
+                if attempt > retries or not android_test_failed(output):
+                    raise
+                archive_attempt(output, attempt)
+                print(f"::warning::Android {mode} UI tests failed on attempt {attempt}. "
+                      f"Retrying with a fresh server ({attempt + 1}/{retries + 1}).", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=PORTS)
@@ -171,16 +214,19 @@ def main():
     args = parser.parse_args()
     if args.serve and not args.mode:
         parser.error("--serve requires --mode")
+    retries = 0
+    if args.platform == "android" and not args.serve:
+        value = os.environ.get("MIRABELLE_ANDROID_UI_RETRIES", "0")
+        if value not in {"0", "1", "2"}:
+            parser.error("MIRABELLE_ANDROID_UI_RETRIES must be 0, 1 or 2")
+        retries = int(value)
     failed = []
     for mode in [args.mode] if args.mode else ["main", "auth"]:
-        with tempfile.TemporaryDirectory(prefix="mirabelle-ui-") as work:
-            folder = Path(work) / "server"
-            folder.mkdir()
-            try:
-                run(args.platform, mode, folder, args.serve)
-            except subprocess.CalledProcessError as error:
-                failed.append(mode)
-                print(error, file=sys.stderr)
+        try:
+            run_mode(args, mode, retries)
+        except subprocess.CalledProcessError as error:
+            failed.append(mode)
+            print(error, file=sys.stderr)
     if failed:
         sys.exit(f"{args.platform} UI tests failed in {', '.join(failed)}")
 

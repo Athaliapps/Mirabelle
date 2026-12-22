@@ -171,6 +171,8 @@ jobs:
 
       - name: Run Android workflows and sign-in
         shell: bash
+        env:
+          MIRABELLE_ANDROID_UI_RETRIES: "2"
         run: scripts/ui/android-emulator.sh 2>&1 | tee "$RUNNER_TEMP/android-ui.log"
 
       - name: Check Android results

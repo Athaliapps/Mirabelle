@@ -8,6 +8,8 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+IOS_RESULTS = Path("build/ios-ui-tests")
+
 
 def junit_results(paths):
     total = 0
@@ -77,7 +79,7 @@ def xcode_failure(item, bundle, mode):
 
 
 def xcode_results(mode):
-    folder = Path("build/ios-ui-tests")
+    folder = IOS_RESULTS
     bundles = list(folder.glob(f"{mode}-*.xcresult"))
     if not bundles:
         for log in folder.glob(f"{mode}-*.log"):
@@ -119,13 +121,15 @@ def report(label, result):
 
 
 def report_build_failure(platform):
-    if not os.environ.get("RUNNER_TEMP"):
-        return
-    log = Path(os.environ["RUNNER_TEMP"]) / f"{platform}-ui.log"
-    if log.is_file():
-        errors = build_errors(log)
-        if errors:
-            report(f"{platform} build", (0, 0, errors))
+    logs = [IOS_RESULTS / "build.log"] if platform == "ios" else []
+    if os.environ.get("RUNNER_TEMP"):
+        logs.append(Path(os.environ["RUNNER_TEMP"]) / f"{platform}-ui.log")
+    for log in logs:
+        if log.is_file():
+            errors = build_errors(log)
+            if errors:
+                report(f"{platform} build", (0, 0, errors))
+                return
 
 
 def main():

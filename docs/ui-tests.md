@@ -108,16 +108,20 @@ The sign-in test does not capture screenshots.
 
 Use an Apple Silicon Mac with Xcode, an installed iPhone simulator runtime, CMake,
 and the [native media dependencies](video-recipe-import.md#native-builds). Keep
-simulator signing enabled for Keychain tests. The runner builds the development app
-and its Share extension with the `MirabelleUITests` scheme. It creates a new simulator
-for each mode and removes it on exit.
+simulator signing enabled for Keychain tests. The runner builds the development app,
+Share extension and test bundle once. Each mode gets a copy of the Xcode test plan
+with its own run ID, a fresh simulator and a separate test server.
 
 ```sh
 python3 iosApp/scripts/test_configuration.py
 iosApp/scripts/test-shares.sh
-./gradlew :shared:iosSimulatorArm64Test :composeApp:iosSimulatorArm64Test
-python3 scripts/ui/run.py ios
+MIRABELLE_UI_RUN_MEDIA=1 python3 scripts/ui/run.py ios --ios-kotlin
 ```
+
+The `--ios-kotlin` option starts the shared and Compose Kotlin simulator tests after
+the Xcode build, while the UI runner starts its first simulator. The command waits for
+both suites and fails if either fails. Omit the option for a UI-only run or when
+using `--mode`. The app and test results are never restored from the GitHub cache.
 
 The runner selects the newest compatible iOS runtime (18.2 or later).
 It prefers an iPhone 17 Pro if that runtime supports it.

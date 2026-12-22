@@ -201,24 +201,43 @@ jobs:
       - *server
 
       - name: Select Xcode and install media tools
+        id: xcode
         run: |
           sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
           brew install cmake imagemagick ffmpeg
           xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')-$(xcrun --sdk iphonesimulator --show-sdk-build-version)" >> "$GITHUB_OUTPUT"
           xcrun simctl list runtimes
           ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264
+
+      - name: Cache Kotlin/Native dependencies and Xcode modules
+        uses: actions/cache@v6
+        with:
+          key: ios-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          path: |
+            ~/.konan/kotlin-native-prebuilt-macos-aarch64-*
+            ~/.konan/dependencies
+            build/ios-ui-tests/derived/ModuleCache.noindex
+            build/ios-ui-tests/derived/SDKExplicitPrecompiledModules
+            build/ios-ui-tests/derived/CompilationCache.noindex
+            build/ios-tests/modules
+
+      - name: Cache verified media downloads
+        uses: actions/cache@v6
+        with:
+          key: ios-media-${{ hashFiles('scripts/prepare-video-models.sh') }}
+          path: |
+            build/device-video/whisper.tar.gz
+            build/device-video/ggml-base-q5_1.bin
 
       - name: Check iOS configuration and Share extension
         run: |
           python3 iosApp/scripts/test_configuration.py
           iosApp/scripts/test-shares.sh
 
-      - name: Run Kotlin simulator tests
-        run: ./gradlew :shared:iosSimulatorArm64Test :composeApp:iosSimulatorArm64Test --no-daemon
-
-      - name: Run iPhone workflows, media checks and sign-in
+      - name: Build once and run Kotlin, iPhone, media and sign-in tests
         shell: bash
-        run: python3 scripts/ui/run.py ios 2>&1 | tee "$RUNNER_TEMP/ios-ui.log"
+        run: python3 scripts/ui/run.py ios --ios-kotlin 2>&1 | tee "$RUNNER_TEMP/ios-ui.log"
 
       - name: Check iOS results
         if: ${{ !cancelled() }}

@@ -90,6 +90,15 @@ class GitHubResultsTest(unittest.TestCase):
         ):
             self.assertEqual(github_results.xcode_results("auth"), (0, 1, ["testLogin()"]))
 
+    def test_shared_xcode_build_reports_errors_before_the_log_tail(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(github_results, "IOS_RESULTS", Path(work)):
+            log = Path(work) / "build.log"
+            log.write_text("error: Build failed early\n" + "unrelated output\n" * 150)
+            with contextlib.redirect_stdout(StringIO()) as output:
+                github_results.report_build_failure("ios")
+        self.assertIn("Build failed early", output.getvalue())
+        self.assertNotIn("unrelated output", output.getvalue())
+
     def test_build_errors_exclude_unrelated_log_output(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "build.log"

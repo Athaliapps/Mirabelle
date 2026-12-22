@@ -20,7 +20,11 @@ fi
 python3 -B scripts/ui/verify.py ios
 
 simulator=$(python3 -B scripts/ui/ios_simulator.py)
+xctestrun=
 cleanup() {
+  if [ -n "${xctestrun:-}" ]; then
+    rm -f "$xctestrun"
+  fi
   xcrun simctl delete "$simulator" || true
 }
 trap cleanup EXIT HUP INT TERM
@@ -32,28 +36,6 @@ mkdir -p "$results"
 result_bundle="$results/$mode-$(date -u +%Y%m%dT%H%M%SZ)-$$.xcresult"
 log="$results/$mode-$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
 derived="$results/derived"
-
-JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-export JAVA_HOME
-
-if xcodebuild \
-  -project iosApp/iosApp.xcodeproj \
-  -scheme MirabelleUITests \
-  -configuration Debug \
-  -destination "platform=iOS Simulator,id=$simulator" \
-  -derivedDataPath "$derived" \
-  -parallel-testing-enabled NO \
-  MIRABELLE_ENVIRONMENT=development \
-  MIRABELLE_DISPLAY_NAME="Mirabelle UI Tests" \
-  MIRABELLE_API_ORIGIN="$base_url" \
-  MIRABELLE_LOCAL_NETWORKING=1 \
-  MIRABELLE_UI_RUN_ID="$MIRABELLE_UI_RUN_ID" \
-  build-for-testing >"$log" 2>&1; then
-  :
-else
-  tail -n 120 "$log" >&2
-  exit 1
-fi
 
 app_plist="$derived/Build/Products/Debug-iphonesimulator/Mirabelle.app/Info.plist"
 share_plist="$derived/Build/Products/Debug-iphonesimulator/Mirabelle.app/PlugIns/Share.appex/Info.plist"
@@ -70,18 +52,18 @@ if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
   echo "Expected one Mirabelle UI test run file" >&2
   exit 1
 fi
-xctestrun=$1
+xctestrun="$derived/Build/Products/$mode-$MIRABELLE_UI_RUN_ID.xctestrun"
 
-python3 - "$xctestrun" "$MIRABELLE_UI_RUN_ID" <<'PY'
+python3 - "$1" "$xctestrun" "$MIRABELLE_UI_RUN_ID" <<'PY'
 import plistlib
 import sys
 
-path, run_id = sys.argv[1:]
-with open(path, "rb") as source:
+template, path, run_id = sys.argv[1:]
+with open(template, "rb") as source:
     settings = plistlib.load(source)
 settings["MirabelleUITests"]["EnvironmentVariables"]["MIRABELLE_UI_RUN_ID"] = run_id
 settings["MirabelleUITests"]["TestingEnvironmentVariables"]["MIRABELLE_UI_RUN_ID"] = run_id
-with open(path, "wb") as target:
+with open(path, "xb") as target:
     plistlib.dump(settings, target)
 PY
 

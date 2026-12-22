@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import socket
@@ -106,18 +107,106 @@ class RunnerTest(unittest.TestCase):
                 verify.verify(platform)
                 fetch.assert_called_with(port, "/ui-run.txt", "auth")
 
-    def test_a_failed_main_suite_still_runs_auth_and_fails_the_job(self):
-        def fail_main(platform, mode, folder, serve):
-            if mode == "main":
-                raise subprocess.CalledProcessError(1, ["test"])
 
-        with patch("sys.argv", ["run.py", "ios"]), patch("sys.stderr"):
-            with patch.object(run, "run", side_effect=fail_main) as execute:
-                with self.assertRaisesRegex(SystemExit, "failed in main"):
-                    run.main()
-        self.assertEqual([call.args[1] for call in execute.call_args_list], ["main", "auth"])
-        self.assertNotEqual(*[call.args[2] for call in execute.call_args_list])
-        self.assertTrue(all(not call.args[2].exists() for call in execute.call_args_list))
+class IosRunnerTest(unittest.TestCase):
+    def setUp(self):
+        patches = ExitStack()
+        self.addCleanup(patches.close)
+        self.build = patches.enter_context(patch("subprocess.run"))
+        self.start = patches.enter_context(patch("subprocess.Popen"))
+        self.execute = patches.enter_context(patch.object(run, "run"))
+        patches.enter_context(patch("sys.stderr"))
+        patches.enter_context(patch("sys.stdout"))
+        self.events = []
+
+        self.build.side_effect = lambda *args, **kwargs: self.events.append("build")
+        process = self.start.return_value
+        process.__enter__.return_value = process
+        self.start.side_effect = lambda *args, **kwargs: self.events.append("start") or process
+        process.wait.side_effect = self.wait_for_kotlin
+        self.kotlin_status = 0
+        self.failed_mode = None
+        self.execute.side_effect = self.run_ui_mode
+
+    def wait_for_kotlin(self):
+        self.events.append("wait")
+        return self.kotlin_status
+
+    def run_ui_mode(self, platform, mode, folder, serve):
+        self.assertEqual(platform, "ios")
+        self.assertTrue(folder.is_dir())
+        self.events.append(mode)
+        if mode == self.failed_mode:
+            raise subprocess.CalledProcessError(1, ["test"])
+
+    def run_command(self, *args):
+        with patch("sys.argv", ["run.py", *args]):
+            run.main()
+
+    def test_local_ios_builds_once_and_runs_both_modes(self):
+        self.run_command("ios")
+
+        self.build.assert_called_once_with(["iosApp/scripts/build-ui.sh"], check=True, cwd=run.ROOT)
+        self.start.assert_not_called()
+        self.assertEqual(self.events, ["build", "main", "auth"])
+
+    def test_selected_mode_builds_once_without_kotlin(self):
+        self.run_command("ios", "--mode", "auth")
+
+        self.assertEqual(self.events, ["build", "auth"])
+
+    def test_kotlin_starts_after_build_and_is_waited_on_after_ui(self):
+        self.run_command("ios", "--ios-kotlin")
+
+        self.start.assert_called_once_with(
+            [
+                "./gradlew",
+                ":shared:iosSimulatorArm64Test",
+                ":composeApp:iosSimulatorArm64Test",
+                "--no-daemon",
+            ],
+            cwd=run.ROOT,
+        )
+        self.assertEqual(self.events, ["build", "start", "main", "auth", "wait"])
+
+    def test_ui_failure_still_runs_auth_and_waits_for_kotlin(self):
+        self.failed_mode = "main"
+
+        with self.assertRaisesRegex(SystemExit, "failed in main"):
+            self.run_command("ios", "--ios-kotlin")
+
+        self.assertEqual(self.events, ["build", "start", "main", "auth", "wait"])
+        fixtures = [call.args[2] for call in self.execute.call_args_list]
+        self.assertNotEqual(*fixtures)
+        self.assertTrue(all(not folder.exists() for folder in fixtures))
+
+    def test_kotlin_failure_fails_the_run_after_both_ui_modes(self):
+        self.kotlin_status = 1
+
+        with self.assertRaises(SystemExit) as failure:
+            self.run_command("ios", "--ios-kotlin")
+
+        self.assertNotIn(failure.exception.code, (None, 0))
+        self.assertEqual(self.events, ["build", "start", "main", "auth", "wait"])
+
+    def test_serve_starts_its_fixture_without_building(self):
+        self.run_command("ios", "--mode", "auth", "--serve")
+
+        self.assertEqual(self.events, ["auth"])
+        self.assertTrue(self.execute.call_args.args[3])
+
+    def test_kotlin_flag_requires_full_ios_run(self):
+        commands = (
+            ["android"],
+            ["web"],
+            ["ios", "--mode", "auth"],
+            ["ios", "--mode", "main", "--serve"],
+        )
+        for args in commands:
+            with self.subTest(args=args), self.assertRaises(SystemExit) as failure:
+                self.run_command(*args, "--ios-kotlin")
+            self.assertEqual(failure.exception.code, 2)
+        self.assertEqual(self.events, [])
 
 
 class AndroidRetryTest(unittest.TestCase):

@@ -206,20 +206,7 @@ def run_mode(args, mode, retries):
                       f"Retrying with a fresh server ({attempt + 1}/{retries + 1}).", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=PORTS)
-    parser.add_argument("--mode", choices=["main", "auth"])
-    parser.add_argument("--serve", action="store_true", help="Keep a fixture open for debugging")
-    args = parser.parse_args()
-    if args.serve and not args.mode:
-        parser.error("--serve requires --mode")
-    retries = 0
-    if args.platform == "android" and not args.serve:
-        value = os.environ.get("MIRABELLE_ANDROID_UI_RETRIES", "0")
-        if value not in {"0", "1", "2"}:
-            parser.error("MIRABELLE_ANDROID_UI_RETRIES must be 0, 1 or 2")
-        retries = int(value)
+def run_modes(args, retries):
     failed = []
     for mode in [args.mode] if args.mode else ["main", "auth"]:
         try:
@@ -227,6 +214,48 @@ def main():
         except subprocess.CalledProcessError as error:
             failed.append(mode)
             print(error, file=sys.stderr)
+    return failed
+
+
+def run_ios_tests(args):
+    print("Building the iOS test bundle", flush=True)
+    subprocess.run(["iosApp/scripts/build-ui.sh"], check=True, cwd=ROOT)
+    if not args.ios_kotlin:
+        return run_modes(args, 0)
+
+    print("Running Kotlin simulator tests alongside iPhone tests", flush=True)
+    with subprocess.Popen([
+        "./gradlew", ":shared:iosSimulatorArm64Test", ":composeApp:iosSimulatorArm64Test",
+        "--no-daemon",
+    ], cwd=ROOT) as kotlin:
+        failed = run_modes(args, 0)
+        if kotlin.wait() != 0:
+            failed.append("Kotlin simulator tests")
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=PORTS)
+    parser.add_argument("--mode", choices=["main", "auth"])
+    parser.add_argument("--serve", action="store_true", help="Keep a fixture open for debugging")
+    parser.add_argument("--ios-kotlin", action="store_true",
+                        help="Run the Kotlin simulator tests alongside the full iOS UI suite")
+    args = parser.parse_args()
+    if args.serve and not args.mode:
+        parser.error("--serve requires --mode")
+    if args.ios_kotlin and (args.platform != "ios" or args.mode or args.serve):
+        parser.error("--ios-kotlin requires the full iOS suite")
+    retries = 0
+    if args.platform == "android" and not args.serve:
+        value = os.environ.get("MIRABELLE_ANDROID_UI_RETRIES", "0")
+        if value not in {"0", "1", "2"}:
+            parser.error("MIRABELLE_ANDROID_UI_RETRIES must be 0, 1 or 2")
+        retries = int(value)
+    if args.platform == "ios" and not args.serve:
+        failed = run_ios_tests(args)
+    else:
+        failed = run_modes(args, retries)
     if failed:
         sys.exit(f"{args.platform} UI tests failed in {', '.join(failed)}")
 

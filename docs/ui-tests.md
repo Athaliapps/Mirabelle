@@ -142,9 +142,19 @@ output directory for the selected platform and mode.
 ## GitHub Actions
 
 [Production Verification](../.github/workflows/production-verification.yml) runs on branch
-pushes, pull requests, and manual runs. The `ui-build` job builds the server JAR once.
+pushes, pull requests, merge queue updates, and manual runs. The `ui-build` job builds the server JAR once.
 The three test jobs download that JAR and run in parallel on GitHub-hosted machines.
 Gradle verification and Docker smoke tests run independently.
+
+The **All tests** check passes only when all six jobs succeed. A failed, cancelled,
+or skipped job blocks this check. If `main` changes, update the pull request branch
+and wait for the checks to pass again. When adding a job, update the `needs` list and
+the expected count in `required-tests`.
+
+To enforce the check on `main`, import the [branch ruleset](../.github/rulesets/required-tests.json)
+in **Settings → Rules → Rulesets → New ruleset → Import a ruleset**.
+Set enforcement to **Active** and save. This requires repository administration access.
+GitHub reads the rule from repository settings. Committing the JSON file alone does not activate it.
 
 | Job | Host and tests | Result artifact |
 | --- | --- | --- |

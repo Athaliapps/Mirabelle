@@ -2,6 +2,8 @@ name: Production Verification
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: ["**"]
   workflow_dispatch:
@@ -276,3 +278,17 @@ jobs:
       - name: Stop production image smoke
         if: always()
         run: docker rm -f mirabelle-ci-smoke || true
+
+  required-tests:
+    name: All tests
+    needs: [gradle, ui-build, ui-web, ui-android, ui-ios, docker]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all six jobs to pass
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'map_values(.result) | ., (length == 6 and all(.[]; . == "success"))' <<< "$JOB_RESULTS"

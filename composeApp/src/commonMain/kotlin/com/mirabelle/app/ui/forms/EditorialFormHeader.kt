@@ -50,6 +50,7 @@ fun EditorialFormHeader(
     onBack: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    saveModifier: Modifier = Modifier,
 ) {
     if (compact) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -61,7 +62,12 @@ fun EditorialFormHeader(
             ) {
                 FormBackButton(onClick = onBack)
                 onDelete?.let { FormDeleteButton(onClick = it) }
-                FormSaveButton(label = saveLabel, isSaving = isSaving, onClick = onSave)
+                FormSaveButton(
+                    label = saveLabel,
+                    isSaving = isSaving,
+                    onClick = onSave,
+                    modifier = saveModifier,
+                )
             }
             FormHeaderTitle(text = title, compact = true)
         }
@@ -74,7 +80,12 @@ fun EditorialFormHeader(
             FormBackButton(onClick = onBack)
             FormHeaderTitle(text = title, compact = false, modifier = Modifier.weight(1f))
             onDelete?.let { FormDeleteButton(onClick = it) }
-            FormSaveButton(label = saveLabel, isSaving = isSaving, onClick = onSave)
+            FormSaveButton(
+                label = saveLabel,
+                isSaving = isSaving,
+                onClick = onSave,
+                modifier = saveModifier,
+            )
         }
     }
 }
@@ -112,13 +123,18 @@ private fun FormHeaderTitle(text: String, compact: Boolean, modifier: Modifier =
 }
 
 @Composable
-private fun FormSaveButton(label: String, isSaving: Boolean, onClick: () -> Unit) {
+private fun FormSaveButton(
+    label: String,
+    isSaving: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     Button(
         onClick = onClick,
         enabled = !isSaving,
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp),
-        modifier = Modifier.heightIn(min = 54.dp),
+        modifier = modifier.heightIn(min = 54.dp),
     ) {
         Text(
             text = label,

@@ -40,6 +40,92 @@ verify:
       :androidApp:assembleDebug
       --no-daemon
 
+.ui-check:
+  stage: verify
+  interruptible: true
+  timeout: 90m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+ui-build:
+  extends: .ui-check
+  image: saschpe/android-sdk:37.0-jdk21.0.11_10
+  script:
+    - sdkmanager --install 'platforms;android-37.1'
+    - if command -v apt-get >/dev/null; then apt-get update && apt-get install -y --no-install-recommends libatomic1; fi
+    - ./gradlew :server:shadowJar :composeApp:wasmJsBrowserDistribution --no-daemon
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - server/build/libs/mirabelle-server.jar
+      - composeApp/build/dist/wasmJs/productionExecutable/
+
+ui-web:
+  extends: .ui-check
+  needs: [ui-build]
+  image: mcr.microsoft.com/playwright:v1.58.2-noble
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless python3 libatomic1
+    - npm ci --prefix scripts/ui/web
+    - python3 -B -m unittest discover -s scripts/ui
+    - |
+      export PW_CHROMIUM=$(node -p 'require("./scripts/ui/web/node_modules/playwright").chromium.executablePath()')
+      export CHROME_BIN="$CI_PROJECT_DIR/outputs/ui/karma-chromium"
+      mkdir -p outputs/ui
+      # Karma starts Chromium as root in the disposable Playwright container.
+      printf '%s\n' '#!/bin/sh' 'exec "$PW_CHROMIUM" --no-sandbox --disable-dev-shm-usage "$@"' > "$CHROME_BIN"
+      chmod +x "$CHROME_BIN"
+      status=0
+      python3 scripts/ui/run.py web || status=1
+      ./gradlew --configure-on-demand :composeApp:wasmJsBrowserTest :shared:wasmJsBrowserTest --no-daemon || status=1
+      exit "$status"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - outputs/ui/web/
+    reports:
+      junit:
+        - outputs/ui/web/*/junit.xml
+        - shared/build/test-results/wasmJsBrowserTest/TEST-*.xml
+        - composeApp/build/test-results/wasmJsBrowserTest/TEST-*.xml
+
+ui-android:
+  extends: .ui-check
+  needs: [ui-build]
+  tags: [android-kvm]
+  script:
+    - scripts/ui/android-emulator.sh
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - outputs/ui/android/
+    reports:
+      junit: outputs/ui/android/*/results/**/TEST-*.xml
+
+ui-ios:
+  extends: .ui-check
+  needs: [ui-build]
+  tags: [macos-ios]
+  variables:
+    MIRABELLE_UI_RUN_MEDIA: "1"
+  script:
+    - python3 iosApp/scripts/test_configuration.py
+    - iosApp/scripts/test-shares.sh
+    - ./gradlew :shared:iosSimulatorArm64Test :composeApp:iosSimulatorArm64Test --no-daemon
+    - python3 scripts/ui/run.py ios
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - build/ios-ui-tests/*.xcresult/
+      - outputs/ui/ios/
+    reports:
+      junit:
+        - shared/build/test-results/iosSimulatorArm64Test/TEST-*.xml
+        - composeApp/build/test-results/iosSimulatorArm64Test/TEST-*.xml
+
 .docker-engine:
   image: docker:27.5.1-cli
   services:

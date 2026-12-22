@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -182,6 +183,7 @@ fun SettingsScreen(
                     isLoading = false,
                     icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
                     onClick = onLogout,
+                    modifier = Modifier.testTag("settings-logout"),
                 )
             }
             SettingsSection(compact = compact, tonal = false) {
@@ -229,12 +231,14 @@ private fun ImportExportSection(
                     isLoading = state.isExporting,
                     icon = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
                     onClick = onExport,
+                    modifier = Modifier.testTag("settings-export"),
                 )
                 PortabilityButton(
                     label = stringResource(Res.string.action_import_archive),
                     isLoading = state.isImporting || state.isReplacing,
                     icon = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
                     onClick = onImport,
+                    modifier = Modifier.testTag("settings-import"),
                 )
             }
         } else {
@@ -244,14 +248,14 @@ private fun ImportExportSection(
                     isLoading = state.isExporting,
                     icon = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
                     onClick = onExport,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("settings-export"),
                 )
                 PortabilityButton(
                     label = stringResource(Res.string.action_import_archive),
                     isLoading = state.isImporting || state.isReplacing,
                     icon = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
                     onClick = onImport,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("settings-import"),
                 )
             }
         }

@@ -73,6 +73,7 @@ android {
     defaultConfig {
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
         applicationId = "com.mirabelle.app"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = mirabelleVersionCode.get()
@@ -160,7 +161,13 @@ android {
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("generateJsonModel"))
         dependsOn(prepareVideoModels)
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(copyVideoAssets)
+    if (
+        (name.startsWith("merge") && name.endsWith("Assets")) ||
+            name.startsWith("lintVitalAnalyze") ||
+            name.endsWith("LintVitalReportModel")
+    ) {
+        dependsOn(copyVideoAssets)
+    }
 }
 
 // Disable unsafe release variants without preventing development/debug configuration.
@@ -188,6 +195,10 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.androidx.activity.compose)
     implementation(libs.koin.android)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 // Catch missing Compose resources even when Kotlin compilation and APK assembly succeed.

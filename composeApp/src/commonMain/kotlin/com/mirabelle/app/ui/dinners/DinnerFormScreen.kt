@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -161,6 +162,7 @@ fun DinnerFormScreen(dinnerId: String?, onDone: () -> Unit, onDeleted: () -> Uni
             ),
         onBack = onDone,
         onSave = viewModel::save,
+        saveModifier = Modifier.testTag("dinner-save"),
         onSavedHandled = viewModel::markSavedHandled,
         onDeletedHandled = viewModel::markDeletedHandled,
         onDeleted = onDeleted,
@@ -253,6 +255,7 @@ private fun DinnerFormSummary(compact: Boolean, state: DinnerFormState) {
 private fun RowScope.DinnerDetailsFields(state: DinnerFormState, viewModel: DinnerFormViewModel) {
     FormTextField(
         value = state.name,
+        inputModifier = Modifier.testTag("dinner-name"),
         onChange = viewModel::updateName,
         label = stringResource(Res.string.dinner_form_name_label),
         error = state.validationErrors["name"],
@@ -282,6 +285,7 @@ private fun ColumnScope.DinnerDetailsFields(
 ) {
     FormTextField(
         value = state.name,
+        inputModifier = Modifier.testTag("dinner-name"),
         onChange = viewModel::updateName,
         label = stringResource(Res.string.dinner_form_name_label),
         error = state.validationErrors["name"],

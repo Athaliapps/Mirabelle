@@ -48,9 +48,11 @@ configuration in [the iOS build/TestFlight runbook](docs/ios-release-plan.md). S
 
 ## Verification
 
-The production verification workflow lives at
-[.github/workflows/production-verification.yml](./.github/workflows/production-verification.yml). It
-runs on pull requests, pushes to `main`, and manual dispatches.
+See [UI tests](docs/ui-tests.md) to run the iPhone, Android, and web suites with disposable
+data. [GitHub Actions](.github/workflows/production-verification.yml) runs all three suites,
+Gradle checks, and Docker smoke tests on branch pushes, pull requests, and manual runs.
+It uses GitHub-hosted runners. [GitLab CI](.gitlab-ci.yml) runs the suites on merge requests
+and requires separate mobile runners.
 
 Run these checks before release.
 

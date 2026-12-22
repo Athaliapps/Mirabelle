@@ -112,6 +112,7 @@ fun EditorialFormScaffold(
     onDelete: (() -> Unit)? = null,
     deleteTitle: String = stringResource(Res.string.action_delete),
     deleteBody: String = "This cannot be undone.",
+    saveModifier: Modifier = Modifier,
     content: @Composable ColumnScope.(compact: Boolean) -> Unit,
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -168,6 +169,7 @@ fun EditorialFormScaffold(
             EditorialFormHeader(
                 title = title,
                 saveLabel = saveLabel,
+                saveModifier = saveModifier,
                 compact = compact,
                 isSaving = isSaving,
                 onBack = onBack,
@@ -212,6 +214,7 @@ fun EditorialTextField(
     minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     containerColor: androidx.compose.ui.graphics.Color = CardBackground,
+    inputModifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     Column(modifier = modifier) {
@@ -237,7 +240,7 @@ fun EditorialTextField(
                     unfocusedContainerColor = containerColor,
                     disabledContainerColor = CreamBackground,
                 ),
-            modifier = Modifier.fillMaxWidth().moveFocusOnTab(focusManager),
+            modifier = inputModifier.fillMaxWidth().moveFocusOnTab(focusManager),
         )
         FormError(error)
         errorText?.let { Text(it, color = WineRed, fontSize = 11.sp) }
@@ -253,6 +256,7 @@ fun FormTextField(
     modifier: Modifier = Modifier.fillMaxWidth(),
     minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    inputModifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     Column(modifier = modifier) {
@@ -263,7 +267,7 @@ fun FormTextField(
             isError = error != null,
             minLines = minLines,
             keyboardOptions = keyboardOptions,
-            modifier = Modifier.fillMaxWidth().moveFocusOnTab(focusManager),
+            modifier = inputModifier.fillMaxWidth().moveFocusOnTab(focusManager),
         )
         FormError(error)
     }

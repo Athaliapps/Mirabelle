@@ -2,9 +2,10 @@ name: Production Verification
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
-    branches:
-      - main
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -17,51 +18,222 @@ concurrency:
 jobs:
   gradle:
     name: Gradle verification
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - &checkout
+        name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - &java
+        name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - &gradle
+        name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
-      - name: Install Android compile SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1" "cmake;4.1.2"'
+      - &android-sdk
+        name: Install Android build tools
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install
+          "platforms;android-37.1" "build-tools;37.0.0" "cmake;4.1.2" "ndk;28.2.13676358"
 
-      - name: Install Wasm runtime dependency
+      - &wasm-runtime
+        name: Install Wasm runtime dependency
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libatomic1
 
-      - name: Check formatting
-        run: ./gradlew spotlessCheck --no-daemon
+      - name: Check formatting, brand assets, JVM and Android host tests
+        run: >-
+          ./gradlew spotlessCheck :brandTokens:jvmTest :brandTokens:exportBrandAssets
+          :shared:jvmTest :server:test :composeApp:testAndroidHostTest --no-daemon
 
-      - name: Run shared JVM tests
-        run: ./gradlew :shared:jvmTest --no-daemon
+      - name: Compile Compose and Wasm and assemble Android debug and release apps
+        run: >-
+          ./gradlew :composeApp:compileKotlinMetadata :composeApp:compileDevelopmentExecutableKotlinWasmJs
+          :androidApp:assembleDebug :androidApp:assembleRelease --no-daemon
 
-      - name: Run server tests
-        run: ./gradlew :server:test --no-daemon
+      - name: Upload Gradle test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-results
+          path: "*/build/test-results/*/TEST-*.xml"
+          retention-days: 7
 
-      - name: Compile Compose metadata
-        run: ./gradlew :composeApp:compileKotlinMetadata --no-daemon
+  ui-build:
+    name: Build UI test server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *java
+      - *gradle
 
-      - name: Compile Wasm development executable
-        run: ./gradlew :composeApp:compileDevelopmentExecutableKotlinWasmJs --no-daemon
+      - name: Build server JAR
+        run: ./gradlew --configure-on-demand :server:shadowJar --no-daemon
 
-      - name: Run Android host tests
-        run: ./gradlew :composeApp:testAndroidHostTest --no-daemon
+      - name: Upload test server
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-server
+          path: server/build/libs/mirabelle-server.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
-      - name: Assemble Android debug app
-        run: ./gradlew :androidApp:assembleDebug --no-daemon
+  ui-web:
+    name: Web UI and Kotlin browser tests
+    needs: ui-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - *wasm-runtime
+      - &server
+        name: Download test server
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-server
+          path: server/build/libs
 
-      - name: Assemble Android release app
-        run: ./gradlew :androidApp:assembleRelease --no-daemon
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install Playwright and Chromium
+        working-directory: scripts/ui/web
+        run: |
+          npm ci
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Check the test scripts and build the web app
+        run: |
+          python3 -B -m unittest discover -s scripts/ui
+          ./gradlew --configure-on-demand :composeApp:wasmJsBrowserDistribution --no-daemon
+
+      - name: Run Playwright workflows and sign-in
+        run: python3 scripts/ui/run.py web
+
+      - name: Run Kotlin browser tests
+        if: ${{ !cancelled() }}
+        run: |
+          CHROME_BIN="$(command -v google-chrome)"
+          export CHROME_BIN
+          ./gradlew --configure-on-demand :composeApp:wasmJsBrowserTest :shared:wasmJsBrowserTest --no-daemon
+
+      - name: Check web results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py web
+
+      - name: Upload web results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-web-results
+          retention-days: 7
+          path: |
+            outputs/ui/web/
+            shared/build/test-results/wasmJsBrowserTest/
+            composeApp/build/test-results/wasmJsBrowserTest/
+
+  ui-android:
+    name: Android UI tests
+    needs: ui-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - *server
+      - *android-sdk
+
+      - name: Install Android emulator and API 35 image
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install
+          "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+
+      - name: Allow the runner to use KVM
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u)" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+
+      - name: Run Android workflows and sign-in
+        shell: bash
+        run: scripts/ui/android-emulator.sh 2>&1 | tee "$RUNNER_TEMP/android-ui.log"
+
+      - name: Check Android results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py android
+
+      - name: Upload Android results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-android-results
+          path: outputs/ui/android/
+          retention-days: 7
+
+  ui-ios:
+    name: iOS UI and Kotlin tests
+    needs: ui-build
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      MIRABELLE_UI_RUN_MEDIA: "1"
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - *server
+
+      - name: Select Xcode and install media tools
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          brew install cmake imagemagick ffmpeg
+          xcodebuild -version
+          xcrun simctl list runtimes
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264
+
+      - name: Check iOS configuration and Share extension
+        run: |
+          python3 iosApp/scripts/test_configuration.py
+          iosApp/scripts/test-shares.sh
+
+      - name: Run Kotlin simulator tests
+        run: ./gradlew :shared:iosSimulatorArm64Test :composeApp:iosSimulatorArm64Test --no-daemon
+
+      - name: Run iPhone workflows, media checks and sign-in
+        shell: bash
+        run: python3 scripts/ui/run.py ios 2>&1 | tee "$RUNNER_TEMP/ios-ui.log"
+
+      - name: Check iOS results
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ui/github_results.py ios
+
+      - name: Upload iOS results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-ios-results
+          retention-days: 7
+          path: |
+            build/ios-ui-tests/*.xcresult/
+            build/ios-ui-tests/*.log
+            outputs/ui/ios/
+            shared/build/test-results/iosSimulatorArm64Test/
+            composeApp/build/test-results/iosSimulatorArm64Test/
 
   docker:
     name: Docker image build
@@ -69,13 +241,17 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - *checkout
+
+      - name: Check Compose configuration
+        run: docker compose --env-file .env.example config -q
 
       - name: Build production image
+        shell: bash
         run: |
           sed -i 's/^mirabelle.version=.*/mirabelle.version=0.0.0/' gradle.properties
-          docker build --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci .
+          docker build --progress=plain --build-arg MIRABELLE_BUILD_VERSION=0.0.0 --tag mirabelle:ci . 2>&1 |
+            sed -u 's/^ERROR: /::error title=Docker build::/'
 
       - name: Check text and video import configuration
         run: scripts/smoke-video-compose.sh mirabelle:ci
@@ -97,9 +273,22 @@ jobs:
             fi
             sleep 2
           done
-          cat health.json
-          grep '"version":"0.0.0"' health.json
+          jq -se 'length == 1 and .[0].status == "ok" and .[0].version == "0.0.0"' health.json
 
       - name: Stop production image smoke
         if: always()
         run: docker rm -f mirabelle-ci-smoke || true
+
+  required-tests:
+    name: All tests
+    needs: [gradle, ui-build, ui-web, ui-android, ui-ios, docker]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all six jobs to pass
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'map_values(.result) | ., (length == 6 and all(.[]; . == "success"))' <<< "$JOB_RESULTS"

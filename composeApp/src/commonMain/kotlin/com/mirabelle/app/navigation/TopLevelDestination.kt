@@ -20,5 +20,8 @@ enum class TopLevelDestination(val route: Route, val icon: ImageVector, val labe
     Cocktails(Route.CocktailList, Icons.Outlined.LocalBar, Res.string.nav_cocktails),
     Shopping(Route.ShoppingList, Icons.Outlined.ShoppingCart, Res.string.nav_shopping),
     Dinners(Route.DinnerList, Icons.Outlined.DinnerDining, Res.string.nav_dinners),
-    Settings(Route.Settings, Icons.Outlined.Settings, Res.string.nav_settings),
+    Settings(Route.Settings, Icons.Outlined.Settings, Res.string.nav_settings);
+
+    val testTag: String
+        get() = if (this == Wine) "nav-wines" else "nav-${name.lowercase()}"
 }

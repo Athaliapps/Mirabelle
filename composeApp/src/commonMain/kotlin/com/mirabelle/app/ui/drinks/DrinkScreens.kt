@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -286,6 +287,7 @@ fun DrinkFormScreen(drinkId: String?, onDone: () -> Unit, onDeleted: () -> Unit 
         error = state.error,
         onBack = onDone,
         onSave = viewModel::save,
+        saveModifier = Modifier.testTag("drink-save"),
         onSavedHandled = viewModel::markSavedHandled,
         onDeletedHandled = viewModel::markDeletedHandled,
         onDeleted = onDeleted,
@@ -417,6 +419,7 @@ private fun DrinkFormContent(
     ) {
         EditorialTextField(
             value = state.name,
+            inputModifier = Modifier.testTag("drink-name"),
             onChange = { value -> onUpdate { copy(name = value) } },
             label = stringResource(Res.string.field_name),
             errorText = state.errors["name"]?.asString(),

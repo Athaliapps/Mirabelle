@@ -42,6 +42,7 @@
 
 /* Begin PBXFileReference section */
 		88EEE12F03F39994285D3CD7 /* Mirabelle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mirabelle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B01101101101101101101101 /* MirabelleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MirabelleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		798DE75BC8F74D7AA065D402 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -61,6 +62,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		B02202202202202202202202 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
 		5271FA10A78F47C021E192B2 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Configuration;
@@ -108,6 +110,7 @@
 			isa = PBXGroup;
 			children = (
 				88EEE12F03F39994285D3CD7 /* Mirabelle.app */,
+				B01101101101101101101101 /* MirabelleUITests.xctest */,
 				798DE75BC8F74D7AA065D402 /* Share.appex */,
 			);
 			name = Products;
@@ -119,6 +122,7 @@
 				5271FA10A78F47C021E192B2 /* Configuration */,
 				798DE75BC8F74D7AA065D408 /* ShareExtension */,
 				ED42B07473165949495F1111 /* iosApp */,
+				B02202202202202202202202 /* UITests */,
 				798DE75BC8F74D7AA065D409 /* ShareCore */,
 				2B7ECEDC60DEE98D1A163D0A /* Products */,
 			);
@@ -127,6 +131,22 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		B03303303303303303303303 /* MirabelleUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B06606606606606606606606 /* Build configuration list for PBXNativeTarget "MirabelleUITests" */;
+			buildPhases = (
+				B04404404404404404404404 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				B02202202202202202202202 /* UITests */,
+			);
+			name = MirabelleUITests;
+			productName = MirabelleUITests;
+			productReference = B01101101101101101101101 /* MirabelleUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		0D4D4346D63FD7ADE9D9ED89 /* iosApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E7D102ABEBF247C46C658250 /* Build configuration list for PBXNativeTarget "iosApp" */;
@@ -183,6 +203,10 @@
 				LastSwiftUpdateCheck = 1620;
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
+				B03303303303303303303303 = {
+					CreatedOnToolsVersion = 16.2;
+					TestTargetID = 0D4D4346D63FD7ADE9D9ED89;
+				};
 					0D4D4346D63FD7ADE9D9ED89 = {
 						CreatedOnToolsVersion = 16.2;
 					};
@@ -204,6 +228,7 @@
 			targets = (
 				798DE75BC8F74D7AA065D404 /* Share */,
 				0D4D4346D63FD7ADE9D9ED89 /* iosApp */,
+				B03303303303303303303303 /* MirabelleUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -261,6 +286,12 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		B04404404404404404404404 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B25FF220450711E9B59AD6F0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -277,6 +308,36 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		B05505505505505505505505 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mirabelle.app.ios.uitests;
+				PRODUCT_NAME = MirabelleUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = iosApp;
+			};
+			name = Debug;
+		};
+		B05505505505505505505506 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mirabelle.app.ios.uitests;
+				PRODUCT_NAME = MirabelleUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = iosApp;
+			};
+			name = Release;
+		};
 		215E7982C90549F537EA3F2C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -308,6 +369,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MIRABELLE_APP_BUNDLE_IDENTIFIER)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -515,6 +577,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		B06606606606606606606606 /* Build configuration list for PBXNativeTarget "MirabelleUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B05505505505505505505505 /* Debug */,
+				B05505505505505505505506 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		2547FE0152F43CD2174901EC /* Build configuration list for PBXProject "iosApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

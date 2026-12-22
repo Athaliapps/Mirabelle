@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mirabelle.app.i18n.asString
 import com.mirabelle.app.platform.supportsPullToRefresh
@@ -205,14 +206,14 @@ private fun RecipeListHeader(
                 query = query,
                 onQueryChange = onQueryChange,
                 placeholder = stringResource(Res.string.recipe_search_placeholder),
-                modifier = modifier,
+                modifier = modifier.testTag("recipe-search"),
             )
         },
         action = { modifier ->
             MirabellePrimaryActionButton(
                 label = stringResource(Res.string.action_new_recipe),
                 onClick = onNewRecipe,
-                modifier = modifier,
+                modifier = modifier.testTag("recipe-add"),
             )
         },
     )

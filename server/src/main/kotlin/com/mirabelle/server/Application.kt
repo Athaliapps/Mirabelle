@@ -53,7 +53,8 @@ import org.koin.ktor.ext.get
 
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8081
-    embeddedServer(Netty, port = port, module = Application::module).start(wait = true)
+    val host = System.getenv("MIRABELLE_BIND_HOST") ?: "0.0.0.0"
+    embeddedServer(Netty, host = host, port = port, module = Application::module).start(wait = true)
 }
 
 fun Application.module() {

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -318,6 +319,7 @@ fun CocktailFormScreen(cocktailId: String?, onDone: () -> Unit, onDeleted: () ->
         error = state.error,
         onBack = onDone,
         onSave = viewModel::save,
+        saveModifier = Modifier.testTag("cocktail-save"),
         onSavedHandled = viewModel::markSavedHandled,
         onDeletedHandled = viewModel::markDeletedHandled,
         onDeleted = onDeleted,
@@ -502,6 +504,7 @@ private fun CocktailFormContent(
     ) {
         EditorialTextField(
             value = state.name,
+            inputModifier = Modifier.testTag("cocktail-name"),
             onChange = { value -> onUpdate { copy(name = value) } },
             label = stringResource(Res.string.field_name),
             error = state.errors["name"],
@@ -608,6 +611,7 @@ private fun CocktailIngredientsEditor(
             if (index > 0) Spacer(Modifier.height(10.dp))
             IngredientEditorRow(
                 ingredient = ingredient.toEditableFields(),
+                fieldTag = { "cocktail-$it-$index" },
                 compact = compact,
                 onChange = { fields -> onIngredientChange(index, fields.toCocktailIngredient()) },
                 onRemove = { onRemoveIngredient(index) },
@@ -645,6 +649,7 @@ private fun CocktailStepsEditor(
             ) {
                 EditorialTextField(
                     value = step.text,
+                    inputModifier = Modifier.testTag("cocktail-step-$index"),
                     onChange = { value -> onStepChange(index, step.copy(text = value)) },
                     label = stringResource(Res.string.field_step_number, "${index + 1}"),
                     minLines = 2,

@@ -2,6 +2,7 @@ package com.mirabelle.server.ai
 
 import com.mirabelle.server.auth.ExternalJwtAuthConfig
 import com.mirabelle.server.auth.RemoteAiGatewayConfig
+import com.mirabelle.server.video.VideoImportFailure
 import com.mirabelle.shared.dto.RemoteAiCompletionRequestDto
 import com.mirabelle.shared.dto.RemoteAiCompletionResponseDto
 import com.mirabelle.shared.dto.RemoteAiGatewayErrorDto
@@ -22,13 +23,19 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+
+private const val SERVICE_TOKEN_TIMEOUT_MS = 5_000L
 
 class RemoteAiGatewayClient(
     private val http: HttpClient,
@@ -106,7 +113,12 @@ class RemoteAiGatewayClient(
     }
 
     suspend fun videoRequest(input: com.mirabelle.shared.dto.VideoGatewayRequestDto): String {
-        val token = serviceToken()
+        val token =
+            try {
+                serviceToken()
+            } catch (_: WineEnrichmentServiceException) {
+                throw VideoImportFailure("gateway_unavailable")
+            }
         val response =
             http.post("${gateway.url}/v1/ai/v1/video/source") {
                 header(HttpHeaders.Authorization, "Bearer ${token.value}")
@@ -122,7 +134,7 @@ class RemoteAiGatewayClient(
                             .code
                     }
                     .getOrDefault("gateway_unavailable")
-            throw com.mirabelle.server.video.VideoImportFailure(code)
+            throw VideoImportFailure(code)
         }
         return body
     }
@@ -168,11 +180,24 @@ class RemoteAiGatewayClient(
             ?.let {
                 return it
             }
-        return tokenMutex.withLock {
-            cachedToken?.takeIf { it.expiresAt.isAfter(Instant.now().plusSeconds(15)) }
-                ?: exchangeServiceToken().also { cachedToken = it }
+        return try {
+            withTimeoutOrNull(SERVICE_TOKEN_TIMEOUT_MS) {
+                tokenMutex.withLock {
+                    cachedToken?.takeIf { it.expiresAt.isAfter(Instant.now().plusSeconds(15)) }
+                        ?: exchangeServiceToken().also { cachedToken = it }
+                }
+            } ?: throw authenticationUnavailable()
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw authenticationUnavailable()
         }
     }
+
+    private fun authenticationUnavailable() =
+        WineEnrichmentServiceException(
+            HttpStatusCode.ServiceUnavailable,
+            "Mirabelle AI authentication is temporarily unavailable.",
+        )
 
     private suspend fun exchangeServiceToken(): CachedServiceToken {
         val response =
@@ -187,10 +212,7 @@ class RemoteAiGatewayClient(
                 )
             }
         if (response.status.value !in 200..299) {
-            throw WineEnrichmentServiceException(
-                HttpStatusCode.ServiceUnavailable,
-                "Mirabelle AI authentication is temporarily unavailable.",
-            )
+            throw authenticationUnavailable()
         }
         val body = response.body<RemoteAiServiceTokenResponseDto>()
         return CachedServiceToken(body.accessToken, Instant.parse(body.expiresAt))

@@ -60,6 +60,10 @@ An external host may mediate AI calls without placing provider credentials in th
 
 Both settings require external-JWT mode. Mirabelle exchanges its tenant identity and origin
 credential for a short-lived service token, caches it briefly, and sends typed request/response JSON.
+The runtime waits up to five seconds for a service token. This includes time spent waiting for
+another request to refresh the token. If this wait expires, the video capabilities endpoint
+returns HTTP 503 with `gateway_unavailable`. A later request can try again. Model calls retain
+the configured AI timeout.
 Clients continue to call Mirabelle only; they never receive external credentials or select a gateway.
 
 The gateway covers wine and drink enrichment, bottle-label photo recognition, and recipe wine-pairing notes.

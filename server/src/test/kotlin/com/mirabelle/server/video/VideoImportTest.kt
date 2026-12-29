@@ -1,20 +1,26 @@
 package com.mirabelle.server.video
 
+import com.mirabelle.server.ai.RemoteAiGatewayClient
 import com.mirabelle.server.ai.WineAiEnrichmentService
 import com.mirabelle.server.auth.*
 import com.mirabelle.server.plugins.configureSerialization
 import com.mirabelle.shared.dto.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import java.io.IOException
 import java.nio.file.Files
 import java.time.*
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -48,6 +54,7 @@ class VideoImportTest {
     private fun withService(
         beforeStart: () -> Unit = {},
         beforeResponse: suspend () -> Unit = {},
+        gateway: RemoteAiGatewayClient? = null,
         test: suspend (VideoImportService, List<String>) -> Unit,
     ) = runBlocking {
         val file = Files.createTempFile("device-video", ".db")
@@ -68,7 +75,7 @@ class VideoImportTest {
             HttpClient(engine).use { http ->
                 beforeStart()
                 val ai = WineAiEnrichmentService(http, apiKey = "test", model = "test")
-                test(VideoImportService(ai, null, scope, true), calls)
+                test(VideoImportService(ai, gateway, scope, true), calls)
             }
         } finally {
             scope.coroutineContext.job.cancelAndJoin()
@@ -175,23 +182,129 @@ class VideoImportTest {
         assertTrue(calls.isEmpty())
     }
 
+    private fun Application.installVideoRoutes(service: VideoImportService, http: HttpClient) {
+        configureSerialization()
+        val config = ServerAuthConfig(ServerAuthMode.Disabled, null, 3600, false, null)
+        val auth =
+            AuthService(
+                config,
+                AuthSessionDao(config),
+                OidcClient(config, http),
+                OidcBearerJwtVerifier(config, HttpOidcJwtMetadataClient(http)),
+                ExternalJwtAuthenticator(config, HttpExternalJwksClient(http)),
+            )
+        routing { videoImportRoutes(service, auth) }
+    }
+
+    private fun withGateway(beforeToken: suspend () -> Unit, test: suspend (HttpClient) -> Unit) {
+        val engine = MockEngine { request ->
+            val body =
+                when (request.url.encodedPath) {
+                    "/v1/ai/service-token" -> {
+                        beforeToken()
+                        Json.encodeToString(
+                            RemoteAiServiceTokenResponseDto(
+                                "token",
+                                expiresAt = "2099-01-01T00:00:00Z",
+                                scope = "ai:features",
+                            )
+                        )
+                    }
+                    "/v1/ai/v1/video/source" -> {
+                        val payload =
+                            Json.decodeFromString<VideoGatewayRequestDto>(
+                                (request.body as TextContent).text
+                            )
+                        assertEquals("status", payload.action)
+                        """{"enabled":true,"acceptsDeviceEvidence":true}"""
+                    }
+                    else -> error("Unexpected provider call")
+                }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        HttpClient(engine) { install(ContentNegotiation) { json() } }
+            .use { http ->
+                val gateway =
+                    RemoteAiGatewayClient(
+                        http,
+                        RemoteAiGatewayConfig("https://gateway.test", "gateway"),
+                        ExternalJwtAuthConfig(
+                            "tenant",
+                            "issuer",
+                            "audience",
+                            "https://issuer.test/keys",
+                            "origin",
+                        ),
+                    )
+                withService(gateway = gateway) { service, calls ->
+                    testApplication {
+                        application { installVideoRoutes(service, http) }
+                        test(client)
+                        assertTrue(calls.isEmpty())
+                        assertEquals(0L, transaction { VideoImportJobs.selectAll().count() })
+                    }
+                }
+            }
+    }
+
+    private suspend fun HttpClient.checkUnavailable() {
+        val response = get("/api/recipe-video-imports/capabilities")
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertEquals(
+            "gateway_unavailable",
+            Json.decodeFromString<VideoImportErrorDto>(response.bodyAsText()).code,
+        )
+    }
+
+    private suspend fun HttpClient.checkRecovery() {
+        val response = get("/api/recipe-video-imports/capabilities")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(Json.decodeFromString<VideoImportCapabilitiesDto>(response.bodyAsText()).enabled)
+    }
+
+    @Test
+    fun stalledTokenExchangeReleasesCapabilityRequestsAndPermitsRecovery() {
+        val started = CompletableDeferred<Unit>()
+        val healthy = CompletableDeferred<Unit>()
+        withGateway(
+            beforeToken = {
+                started.complete(Unit)
+                healthy.await()
+            }
+        ) { client ->
+            try {
+                withTimeout(12_000) {
+                    val first = async { client.checkUnavailable() }
+                    started.await()
+                    val second = async { client.checkUnavailable() }
+                    val third = async { client.checkUnavailable() }
+                    awaitAll(first, second, third)
+                }
+            } finally {
+                healthy.complete(Unit)
+            }
+            client.checkRecovery()
+        }
+    }
+
+    @Test
+    fun tokenConnectionFailureReturnsUnavailableAndPermitsRecovery() {
+        val disconnected = AtomicBoolean(true)
+        withGateway(
+            beforeToken = {
+                if (disconnected.getAndSet(false)) throw IOException("Token server disconnected")
+            }
+        ) { client ->
+            client.checkUnavailable()
+            client.checkRecovery()
+        }
+    }
+
     @Test
     fun linkWithoutEvidenceReturnsBadRequest() = withService { service, _ ->
         testApplication {
             HttpClient(MockEngine { error("unexpected provider call") }).use { http ->
-                application {
-                    configureSerialization()
-                    val config = ServerAuthConfig(ServerAuthMode.Disabled, null, 3600, false, null)
-                    val auth =
-                        AuthService(
-                            config,
-                            AuthSessionDao(config),
-                            OidcClient(config, http),
-                            OidcBearerJwtVerifier(config, HttpOidcJwtMetadataClient(http)),
-                            ExternalJwtAuthenticator(config, HttpExternalJwksClient(http)),
-                        )
-                    routing { videoImportRoutes(service, auth) }
-                }
+                application { installVideoRoutes(service, http) }
                 val response =
                     client.post("/api/recipe-video-imports") {
                         contentType(ContentType.Application.Json)

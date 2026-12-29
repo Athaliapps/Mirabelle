@@ -13,7 +13,16 @@ import kotlinx.serialization.json.Json
 
 fun Route.videoImportRoutes(service: VideoImportService, auth: AuthService) {
     route("/api/recipe-video-imports") {
-        get("capabilities") { call.respond(service.capabilities()) }
+        get("capabilities") {
+            try {
+                call.respond(service.capabilities())
+            } catch (_: VideoImportFailure) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    VideoImportErrorDto("gateway_unavailable"),
+                )
+            }
+        }
         post {
             val owner =
                 auth.authenticate(call)?.subject

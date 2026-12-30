@@ -60,6 +60,10 @@ An external host may mediate AI calls without placing provider credentials in th
 
 Both settings require external-JWT mode. Mirabelle exchanges its tenant identity and origin
 credential for a short-lived service token, caches it briefly, and sends typed request/response JSON.
+Hosted gateway requests use a separate HTTP client. Each call opens a fresh HTTP/1.1 connection
+so that a tenant cannot reuse an idle gateway connection after suspension.
+The client disables automatic connection retries. Direct provider requests keep their existing client.
+
 The runtime waits up to five seconds for a service token. This includes time spent waiting for
 another request to refresh the token. If this wait expires, the video capabilities endpoint
 returns HTTP 503 with `gateway_unavailable`. A later request can try again. Model calls retain

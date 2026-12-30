@@ -88,7 +88,7 @@ fun Application.module() {
     val videoRemote =
         authService.config.remoteAiGateway?.let {
             com.mirabelle.server.ai.RemoteAiGatewayClient(
-                get(),
+                get(gatewayHttp),
                 it,
                 requireNotNull(authService.config.externalJwt),
             )

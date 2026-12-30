@@ -7,6 +7,14 @@ on:
   push:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      ios_xcode:
+        description: Xcode version for the iOS tests
+        type: choice
+        default: "26.6"
+        options:
+          - "26.6"
+          - "27.2"
 
 permissions:
   contents: read
@@ -190,7 +198,7 @@ jobs:
   ui-ios:
     name: iOS UI and Kotlin tests
     needs: ui-build
-    runs-on: xcode-27
+    runs-on: ${{ inputs.ios_xcode == '27.2' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 120
     env:
       MIRABELLE_UI_RUN_MEDIA: "1"
@@ -202,10 +210,13 @@ jobs:
 
       - name: Select Xcode and install media tools
         id: xcode
+        env:
+          XCODE_VERSION: ${{ inputs.ios_xcode == '27.2' && '27.2' || '26.6' }}
         run: |
-          sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          sudo xcode-select --switch "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version | grep -Fx "Xcode $XCODE_VERSION"
           brew install cmake imagemagick ffmpeg
-          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
           echo "build=$(xcodebuild -version | awk '/Build version/{print $3}')-$(xcrun --sdk iphonesimulator --show-sdk-build-version)" >> "$GITHUB_OUTPUT"
           xcrun simctl list runtimes
           ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264

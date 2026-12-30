@@ -164,7 +164,14 @@ GitHub reads the rule from repository settings. Committing the JSON file alone d
 | --- | --- | --- |
 | `ui-web` | Ubuntu, Playwright with Chromium, Kotlin browser tests | `ui-web-results` |
 | `ui-android` | Ubuntu with KVM and an Android 35 Pixel 6 emulator | `ui-android-results` |
-| `ui-ios` | Apple Silicon with Xcode 27, iPhone UI, Kotlin, Share and media tests | `ui-ios-results` |
+| `ui-ios` | Apple Silicon with Xcode 26.6 by default, iPhone UI, Kotlin, Share and media tests | `ui-ios-results` |
+
+Automatic runs use [`macos-26`](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)
+with Xcode 26.6. Wait for the branch run to finish. A new run on that branch cancels the active run.
+To check the same commit with Xcode 27.2, select **Run workflow**, choose the branch
+and select **27.2**. This uses the [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+Both choices run the full suite. If GitHub cannot assign a runner, the check fails.
+For iOS releases, follow the [release toolchain requirements](ios-release-plan.md#current-build-tools).
 
 Open the run in **Actions → Production Verification**. Each platform job reports
 test counts for the main and sign-in modes. A missing report or skipped test fails
